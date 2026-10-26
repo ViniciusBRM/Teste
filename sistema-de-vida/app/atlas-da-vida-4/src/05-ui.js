@@ -96,6 +96,7 @@ const ICONS = {
   filter: '<path d="M4 5h16l-6.2 7.4V19l-3.6-1.8v-4.8z"/>',
   gauge: '<path d="M3.5 17a9 9 0 1 1 17 0"/><path d="M12 13l4.5-4.5"/><circle cx="12" cy="13" r="1.6"/><path d="M6.5 13h1.5M16 13h1.5M12 7.5V9"/>',
   kanban: '<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="9.5" y="4" width="5" height="10" rx="1.5"/><rect x="16" y="4" width="5" height="13" rx="1.5"/>',
+  clip: '<path d="M20.5 11.5l-8.2 8.2a5.3 5.3 0 0 1-7.5-7.5l8.6-8.6a3.5 3.5 0 0 1 5 5l-8.6 8.6a1.8 1.8 0 0 1-2.5-2.5l7.9-7.9"/>',
 };
 const ic = (k, col, cls = "") => `<span class="ico ${cls}"${col ? ` style="--c:${col}"` : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k] || ICONS.grid}</svg></span>`;
 const MARK = `<svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="mk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--a-men)"/></linearGradient></defs><circle cx="16" cy="16" r="13" fill="none" stroke="url(#mk)" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="5.5" ry="13" fill="none" stroke="url(#mk)" stroke-width="1.6"/><path d="M3.5 12h25M3.5 20h25" stroke="url(#mk)" stroke-width="1.4"/><circle cx="21.5" cy="9.5" r="2.4" fill="var(--a-fis)"/></svg>`;
@@ -123,7 +124,7 @@ const SUBS = {
   /* o terceiro elemento marca uma seção interna: não vira aba, e acende a aba-mãe */
   jornada: [["inicio", "Início"], ["jardim", "Saúde espiritual"], ["espiritismo", "Espiritismo"], ["centros", "Centros de força", "espiritismo"], ["meditacao", "Meditação"], ["taoismo", "Taoísmo"], ["budismo", "Budismo"], ["confluencias", "Confluências"], ["filosofia", "Filosofia"], ["praticas", "Práticas"], ["bussola", "Bússola moral"], ["exame", "Exame da noite", "bussola"], ["decidir", "Decidir", "bussola"], ["caminhos", "Caminhos", "bussola"], ["navegante", "O Navegante", "bussola"]],
   rotina: [["dia", "Dia"], ["semana", "Semana"], ["mes", "Mês"]],
-  trabalho: [["dashboard", "Dashboard"], ["hoje", "Hoje"], ["semana", "Semana"], ["mes", "Mês"], ["kanban", "Kanban"], ["lista", "Lista"], ["gantt", "Gantt"], ["riscos", "Riscos"], ["problemas", "Problemas"], ["equipe", "Equipe"], ["log", "Diário de bordo"], ["decisoes", "Decisões"], ["bim", "Tracker BIM"], ["entregas", "Entregas"], ["reunioes", "Reuniões"], ["relatorios", "Relatórios"], ["licoes", "Lições"], ["contexto", "Contexto"], ["pessoa", "Pessoa", "equipe"]],
+  trabalho: [["dashboard", "Dashboard"], ["hoje", "Hoje"], ["pomodoro", "Pomodoro"], ["semana", "Semana"], ["mes", "Mês"], ["kanban", "Kanban"], ["lista", "Lista"], ["gantt", "Gantt"], ["riscos", "Riscos"], ["problemas", "Problemas"], ["equipe", "Equipe"], ["log", "Diário de bordo"], ["decisoes", "Decisões"], ["bim", "Tracker BIM"], ["entregas", "Entregas"], ["reunioes", "Reuniões"], ["relatorios", "Relatórios"], ["licoes", "Lições"], ["contexto", "Contexto"], ["pessoa", "Pessoa", "equipe"]],
   psi: [["inicio", "Início"], ["sessoes", "Sessões"], ["processos", "Processos"], ["entre", "Entre sessões"], ["padroes", "Padrões"], ["terapeuta", "Companheiro"]],
   dupla: [["diario", "Diário a dois"], ["orcamento", "Orçamento comum"], ["metas", "Metas a dois"]],
 };
@@ -394,6 +395,9 @@ function palItems(q) {
   add("Ações", "Projetos e aquisições", "Planejar compras e projetos com prazo, financiamento e mentor", "target", () => setHash("fin", "projetos"), "projeto aquisicao compra financiamento carro casa");
   add("Ações", "Guia do Atlas", "O que preencher em cada aba, aberto ao lado no Secretário", "compass", () => guAbrir(guAtual()), "guia tutorial manual ajuda preencher como usar");
   add("Ações", "Secretário da Vida", "Abre a janela do secretário: agora, lembretes e conversa", "brief", () => secToggle(true), "secretario assistente lembrete agenda resumo");
+  add("Ações", "Pomodoro: iniciar ou pausar", "Foco em blocos no Cockpit de Trabalho, com plano do dia e métricas", "clock", () => { pomoRun().st === "rodando" ? pomoPausar() : pomoIniciar(); }, "foco concentrar timer cronometro tomate");
+  add("Ações", "Anexar arquivo ao PMO", "PDF, Word, Excel, cronograma (MS Project, Primavera), BCF, IFC, imagem: o PMO avalia e integra ao planejamento", "clip", () => { CK.chat = true; CK_LS("chat", "1"); setHash("trabalho", SUB && PAGE === "trabalho" ? SUB : "hoje"); setTimeout(() => $("#ck_file")?.click(), 120); }, "arquivo anexo upload documento cronograma");
+  add("Ações", "Arquivos do PMO", "A biblioteca: texto extraído, importar cronograma, apagar", "file", () => arqDlg(), "arquivos documentos biblioteca anexos");
   add("Ações", "Novo lembrete", "Com data, hora e repetição: aparece na Rotina e avisa na hora", "bell", () => lemDlg(null, { d: TODAY, h: lemHoraSug(TODAY) }), "lembrar alarme");
   add("Ações", "Exame da noite", "Bússola moral: valores do dia, vigilância e serviço", "compass", () => setHash("jornada", "exame"), "bussola moral exame consciencia valores");
   add("Ações", "Decidir com a bússola", "Oito perguntas das cinco tradições para um dilema", "compass", () => setHash("jornada", "decidir"), "dilema decisao etica moral");

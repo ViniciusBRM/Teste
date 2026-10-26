@@ -4,7 +4,7 @@
    antigo): centenas de lançamentos cabem com folga no limite de 256 KB do pedido. Todas as IAs ganham a ferramenta ler_dados, que
    lê qualquer conjunto do Atlas: catálogo, filtro por período, texto e campo, paginação, e soma ou contagem por mês ou por
    campo. Fica de fora só o que a pessoa deixou fora da IA em Privacidade (setor sem IA, entrada trancada, #privado). */
-const IAD_SKIP = new Set(["priv", "auditoria", "integ", "uso", "mentores", "secretario", "conselho", "hojeCtx", "ckSnap"]);
+const IAD_SKIP = new Set(["priv", "auditoria", "integ", "uso", "mentores", "secretario", "conselho", "hojeCtx", "ckSnap", "ckArqTxt", "ckPomo"]);
 const IAD_HIDE = new Set(["id", "upd", "at", "criado", "editado", "uid", "r", "cifra", "ok"]);
 const IAD_LBL = { orc: "Orçamento por categoria (teto mensal)", patr: "Patrimônio por mês", saldoConta: "Saldo da conta (série)", projetos: "Projetos e aquisições",
   fut: "Futuro financeiro", importacoes: "Importações de extrato", cfg: "Ajustes e metas pessoais", listas: "Listas (categorias, contas, tipos)", marks: "Hábitos feitos (dia a dia)",
@@ -13,7 +13,7 @@ const IAD_LBL = { orc: "Orçamento por categoria (teto mensal)", patr: "Patrimô
   bmDecisoes: "Decisões (Bússola)", jornada: "Jornada existencial", carreira: "Carreira (hub)", lazerHub: "Lazer (hub)", idiomas: "Idiomas", jardim: "Jardim interior",
   filosofia: "Filosofia", psique: "Psicologia", ck: "Cockpit (perfil e projetos)", ckTar: "Cockpit · tarefas", ckRisk: "Cockpit · riscos", ckIss: "Cockpit · problemas",
   ckLog: "Cockpit · diário de bordo", ckDec: "Cockpit · decisões", ckMeet: "Cockpit · reuniões", ckBim: "Cockpit · tracker BIM", ckEl: "Cockpit · elaborati",
-  ckLic: "Cockpit · lições", ckRel: "Cockpit · relatórios", nutri: "Nutri (perfil e plano)", nutriLog: "Alimentação (registros)", treino: "Personal (perfil e plano)",
+  ckLic: "Cockpit · lições", ckRel: "Cockpit · relatórios", ckArq: "Cockpit · arquivos anexados (lista; o texto se lê com ler_arquivo no PMO)", ckPomoLog: "Cockpit · pomodoros (registro de foco)", nutri: "Nutri (perfil e plano)", nutriLog: "Alimentação (registros)", treino: "Personal (perfil e plano)",
   treinoLog: "Treinos (registros)", corridas: "Corridas", rotinaModelos: "Modelos de rotina", rotinaAtiv: "Atividades da rotina (outras, com cor)", guia: "Plano de preenchimento do Atlas", inspira: "Inspiração (atividades e acompanhamento)", areasCfg: "Áreas (ajustes)", saude: "Check-ins diários (saúde)" };
 const IAD_AREA_OF = { lanc: "Finanças", orc: "Finanças", patr: "Finanças", saldoConta: "Finanças", projetos: "Finanças", fut: "Finanças", importacoes: "Finanças", assin: "Finanças",
   regras: "Finanças", vidaItens: "Finanças", contasCasa: "Casa & organização", docs: "Casa & organização", rotinas: "Casa & organização", compras: "Casa & organização",

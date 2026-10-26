@@ -182,21 +182,25 @@ function mkProposal(inp) {
 
 /* ---------------------------------------------------------------- conversa */
 async function askMentor(mid, text, mode = "chat") {
-  text = String(text || "").trim(); if (!text) return;
-  if (!MST.live && MENTOR_DEF[mid]?.intercept?.(text)) return;
+  const D = MENTOR_DEF[mid] || {};
+  text = String(text || "").trim(); if (!text && !MST.live) text = D.vazio?.() || ""; if (!text) return;   /* vazio: o texto padrão (ex.: anexos prontos no PMO) */
+  if (!MST.live && D.intercept?.(text)) return;
   if (!SAMPLE) { toast(AI_OFF || "A IA do Claude não está disponível nesta visualização."); return; }
   if (MST.live) { toast("Espere a resposta atual terminar ou toque em Parar."); return; }
   if (blockedMentor(mid)) { toast(`${ashort(MENTOR_DEF[mid].area || MENTOR_DEF[mid].gate)} está fora da IA em Privacidade. Libere o setor para conversar com este mentor.`); return; }
+  if (D.podeEnviar && !D.podeEnviar()) return;
   MENTOR_DEF[mid].before?.(text);
-  const m = mget(mid), user = { role: "user", content: text, at: Date.now(), mode };
+  const arqs = D.anexos?.() || [], imgs = arqs.length ? D.anexoImgs?.(arqs) || [] : [];   /* arquivos anexados (Cockpit): o texto vai junto da mensagem */
+  const m = mget(mid), user = { role: "user", content: text, at: Date.now(), mode, ...(arqs.length ? { arqs } : {}) };
   const live = MST.live = { mid, text: "", uso: [], acoes: [], ctl: new AbortController(), user, mode };
   MST.input[mid] = ""; render(); scrollChat();
   const fallback = !TOOLS_MAX;
-  const hist = m.conversa.slice(-12).map(x => ({ role: x.role, content: x.role === "assistant" ? x.content + (x.uso?.length ? `\n\n[ações que você executou: ${x.uso.map(u => `${u.t} (${u.d})`).join("; ")}]` : "") + (x.acoes?.length ? `\n[propostas: ${x.acoes.map(a => `${a.tipo} "${a.titulo}" — ${a.status}`).join("; ")}]` : "") : x.content })).filter(x => x.content.trim());
+  const hist = m.conversa.slice(-12).map(x => ({ role: x.role, content: x.role === "assistant" ? x.content + (x.uso?.length ? `\n\n[ações que você executou: ${x.uso.map(u => `${u.t} (${u.d})`).join("; ")}]` : "") + (x.acoes?.length ? `\n[propostas: ${x.acoes.map(a => `${a.tipo} "${a.titulo}" — ${a.status}`).join("; ")}]` : "") : x.content + (D.histUser?.(x) || "") })).filter(x => x.content.trim());
   const lv = S.cfg.mentorNivel || "default", tier = mode === "chat" ? lv : lv === "quick" ? "default" : "complex";
   try {
-    const r = await aiCall(MENTOR_DEF[mid].nome, ctx => { live.ctx = ctx; const base = mentorPrompt(mid, fallback), used = iadBytes(base) + iadBytes(JSON.stringify(hist)) + iadBytes(text);
-      return [{ role: "user", content: base + iadPromptMentor(mid, fallback, Math.min(150000, 240000 - used)) }, ...hist, { role: "user", content: text }]; }, { signal: live.ctl.signal, modelTier: tier, cache: false, ...(fallback ? {} : { tools: mentorTools(mid, live) }), onText: ({ text: t }) => { live.text = t; paintLive(); } });
+    const r = await aiCall(MENTOR_DEF[mid].nome, ctx => { live.ctx = ctx; const base = mentorPrompt(mid, fallback), used0 = iadBytes(base) + iadBytes(JSON.stringify(hist)) + iadBytes(text);
+      const anx = arqs.length && D.anexoTxt ? D.anexoTxt(arqs, Math.max(0, Math.min(110000, 232000 - used0))) : "", used = used0 + iadBytes(anx);
+      return [{ role: "user", content: base + iadPromptMentor(mid, fallback, Math.max(0, Math.min(150000, 240000 - used))) }, ...hist, { role: "user", content: text + anx }]; }, { signal: live.ctl.signal, modelTier: tier, cache: false, ...(fallback ? {} : { tools: mentorTools(mid, live) }), ...(imgs.length ? { images: imgs } : {}), onText: ({ text: t }) => { live.text = t; paintLive(); } });
     finishMentor(r.text, r.truncated);
   } catch (e) {
     const soft = ["tools_unavailable", "invalid_request", "upstream_error", "transform_error", "prompt_too_large", "empty_completion"].includes(e?.code) || !e?.code;
@@ -214,6 +218,7 @@ function finishMentor(text, cut) {
   if (live.uso.some(u => u.t === "recomendar")) dirty.add(MENTOR_DEF[live.mid]?.lz ? "lazerHub" : "jornada");
   if (live.uso.some(u => u.t === "ajustar_nivel")) dirty.add("lazerHub");
   const m = mstate(live.mid); m.conversa.push(live.user, { role: "assistant", content: (content || "(sem texto)") + (cut ? "\n\n_(resposta interrompida)_" : ""), at: Date.now(), uso: live.uso, acoes: live.acoes });
+  MENTOR_DEF[live.mid]?.depois?.(live);
   if (m.conversa.length > 40) m.conversa = m.conversa.slice(-40);
   m.visto = Date.now(); m.ultimo = { at: Date.now(), dados: areaScoreNow(live.mid) };
   MST.live = null; touch("mentores", { noUndo: true }); scrollChat();

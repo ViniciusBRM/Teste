@@ -171,13 +171,13 @@ function applyLists() {
 const relArea = r => ({ "Família": "Família", "Parceria": "Amor & parceria", "Amizade": "Amizades & social", "Trabalho": "Carreira", "Mentoria": "Carreira", "Comunidade": "Propósito & espiritualidade" }[r] || "Amizades & social");
 
 /* ================================================================ estado */
-const KEYS = ["cfg", "lanc", "orc", "patr", "saude", "habitos", "marks", "roda", "alvo", "revisao", "metas", "tarefas", "pessoas", "contatos", "aprend", "estudo", "lazer", "sonhos", "docs", "rotinas", "assin", "comp", "cand", "prio", "diario", "mentores", "listas", "regras", "areasCfg", "integ", "experimentos", "radar", "fechamentos", "capitulos", "resumos", "auditoria", "priv", "eventos", "bussola", "bmExames", "bmDecisoes", "projetos", "saldoConta", "importacoes", "jornada", "carreira", "lazerHub", "contasCasa", "compras", "cadTec", "oport", "idiomas", "fut", "vidaItens", "hojeCtx", "rotina", "rotinaModelos", "jardim", "secretario", "conselho", "filosofia", "psique", "ck", "ckTar", "ckRisk", "ckIss", "ckLog", "ckDec", "ckMeet", "ckBim", "ckEl", "ckLic", "ckRel", "ckSnap", "nutri", "nutriLog", "treino", "treinoLog", "corridas", "uso", "guia", "inspira", "rotinaAtiv"];
+const KEYS = ["cfg", "lanc", "orc", "patr", "saude", "habitos", "marks", "roda", "alvo", "revisao", "metas", "tarefas", "pessoas", "contatos", "aprend", "estudo", "lazer", "sonhos", "docs", "rotinas", "assin", "comp", "cand", "prio", "diario", "mentores", "listas", "regras", "areasCfg", "integ", "experimentos", "radar", "fechamentos", "capitulos", "resumos", "auditoria", "priv", "eventos", "bussola", "bmExames", "bmDecisoes", "projetos", "saldoConta", "importacoes", "jornada", "carreira", "lazerHub", "contasCasa", "compras", "cadTec", "oport", "idiomas", "fut", "vidaItens", "hojeCtx", "rotina", "rotinaModelos", "jardim", "secretario", "conselho", "filosofia", "psique", "ck", "ckTar", "ckRisk", "ckIss", "ckLog", "ckDec", "ckMeet", "ckBim", "ckEl", "ckLic", "ckRel", "ckSnap", "nutri", "nutriLog", "treino", "treinoLog", "corridas", "uso", "guia", "inspira", "rotinaAtiv", "ckArq", "ckArqTxt", "ckPomo", "ckPomoLog"];
 const EMPTY = () => ({
   cfg: { nome: "", moeda: "€", metaPoup: .2, metaReserva: 6, usoSobra: .7, maxParcela: .3, metaSono: 7.5, metaTreinos: 4, metaPassos: 8000, metaEstudo: 24, metaLivros: 12, metaLazer: 6, alertaDocs: 90, alertaAniv: 30, mentorNivel: "default", mentorTom: "Direto e caloroso", mentorNotion: true },
   lanc: [], orc: {}, patr: {}, saude: {}, habitos: [], marks: {}, roda: {}, alvo: {}, revisao: {}, metas: [], tarefas: [],
   pessoas: [], contatos: [], aprend: [], estudo: [], lazer: [], sonhos: [], docs: [], rotinas: [], assin: [], comp: [], cand: [], prio: ["", "", ""],
   diario: [], mentores: {}, listas: DEFAULT_LISTS(), regras: [], areasCfg: {}, integ: { notion: { pai: null, hist: [], tarefas: null } },
-  experimentos: [], radar: { log: [] }, fechamentos: {}, capitulos: [], resumos: {}, auditoria: [], priv: { semIA: [], cofre: null }, eventos: [], bussola: { foco: [] }, bmExames: {}, bmDecisoes: [], projetos: [], saldoConta: null, importacoes: [], jornada: { p: {}, conf: { vivos: [], notas: {}, circulos: [] } }, carreira: {}, lazerHub: {}, contasCasa: [], compras: [], cadTec: [], oport: [], idiomas: {}, fut: {}, vidaItens: [], hojeCtx: {}, rotina: [], rotinaModelos: [], rotinaAtiv: { outras: [], fonte: "" }, guia: { plano: null, segue: true }, inspira: { ativo: "", esforco: "medio", tela: false, ativs: {}, minhas: [] }, jardim: { pedras: [], talhos: [], templo: {}, folhas: [], cam: {} }, secretario: { modo: "acao", perfis: {}, conversa: [], lembretes: [], decisoes: [] }, conselho: { cfg: {}, atas: [], sessao: null }, filosofia: { triagens: [], lentes: [] }, psique: { cfg: {}, sessoes: [], processos: [], padroes: [], reflexoes: [], pauta: [], modo: { fixo: "auto", atual: "escuta", motivo: "" } }, ck: {}, ckTar: [], ckRisk: [], ckIss: [], ckLog: [], ckDec: [], ckMeet: [], ckBim: [], ckEl: [], ckLic: [], ckRel: [], ckSnap: [], nutri: {}, nutriLog: [], treino: {}, treinoLog: [], corridas: [], uso: { desde: null, r: {}, a: {}, ia: {} }
+  experimentos: [], radar: { log: [] }, fechamentos: {}, capitulos: [], resumos: {}, auditoria: [], priv: { semIA: [], cofre: null }, eventos: [], bussola: { foco: [] }, bmExames: {}, bmDecisoes: [], projetos: [], saldoConta: null, importacoes: [], jornada: { p: {}, conf: { vivos: [], notas: {}, circulos: [] } }, carreira: {}, lazerHub: {}, contasCasa: [], compras: [], cadTec: [], oport: [], idiomas: {}, fut: {}, vidaItens: [], hojeCtx: {}, rotina: [], rotinaModelos: [], rotinaAtiv: { outras: [], fonte: "" }, guia: { plano: null, segue: true }, inspira: { ativo: "", esforco: "medio", tela: false, ativs: {}, minhas: [] }, jardim: { pedras: [], talhos: [], templo: {}, folhas: [], cam: {} }, secretario: { modo: "acao", perfis: {}, conversa: [], lembretes: [], decisoes: [] }, conselho: { cfg: {}, atas: [], sessao: null }, filosofia: { triagens: [], lentes: [] }, psique: { cfg: {}, sessoes: [], processos: [], padroes: [], reflexoes: [], pauta: [], modo: { fixo: "auto", atual: "escuta", motivo: "" } }, ck: {}, ckTar: [], ckRisk: [], ckIss: [], ckLog: [], ckDec: [], ckMeet: [], ckBim: [], ckEl: [], ckLic: [], ckRel: [], ckSnap: [], nutri: {}, nutriLog: [], treino: {}, treinoLog: [], corridas: [], uso: { desde: null, r: {}, a: {}, ia: {} }, ckArq: [], ckArqTxt: {}, ckPomo: {}, ckPomoLog: []
 });
 let S = EMPTY(), REF = mkey(TODAY), IS_EXAMPLE = true, STORE = null, LOADED = false, VER = 0, DBH = null;
 applyLists();
@@ -194,7 +194,7 @@ function touch(...keys) {
   const opts = keys.length && typeof keys[keys.length - 1] === "object" ? keys.pop() : {};
   const before = {}, after = {};
   for (const k of keys) { const now = JSON.stringify(S[k] ?? null); if (now !== SNAP[k]) { before[k] = SNAP[k]; after[k] = now; SNAP[k] = now; if (!EX_MODE && !IS_EXAMPLE) walPut(k, now); } }
-  if (Object.keys(before).length && !opts.noUndo) { UNDO.push({ b: before, l: opts.label || "", h: hxNovo(before, after, opts) }); if (UNDO.length > 80) UNDO.shift(); REDO.length = 0; }
+  if (Object.keys(before).length && !opts.noUndo) { UNDO.push({ b: before, a: after, l: opts.label || "", h: hxNovo(before, after, opts) }); if (UNDO.length > 80) UNDO.shift(); REDO.length = 0; }
   VER++;
   if (EX_MODE) {} else if (IS_EXAMPLE) { IS_EXAMPLE = false; KEYS.forEach(k => dirty.add(k)); } else Object.keys(before).forEach(k => dirty.add(k));
   if (keys.includes("listas")) applyLists();
@@ -203,10 +203,14 @@ function touch(...keys) {
 }
 function swapState(from, to, msg) {
   const e = from.pop(); if (!e) { toast(msg[1]); return; }
-  const back = {};
-  for (const k in e.b) { back[k] = SNAP[k]; S[k] = e.b[k] == null ? EMPTY()[k] : JSON.parse(e.b[k]); SNAP[k] = e.b[k] ?? JSON.stringify(S[k]); dirty.add(k); if (!EX_MODE) walPut(k, SNAP[k]); }
-  to.push({ b: back, l: e.l, h: e.h }); hxMarca(e.h, from === UNDO); VER++; applyLists(); flushSoon(); render();
-  toast(e.l ? `${msg[0]}: ${e.l}` : msg[0], { l: from === UNDO ? "Refazer" : "Desfazer", f: from === UNDO ? redo : undo });
+  const back = {}, depois = {}; let conf = 0;
+  for (const k in e.b) { back[k] = SNAP[k];
+    if (e.a && k in e.a && SNAP[k] !== e.a[k]) { /* a chave mudou depois deste passo (relógio, IA, outro aparelho): desfaz só a diferença do passo */
+      const ops = []; hxDiff(e.a[k] == null ? null : JSON.parse(e.a[k]), e.b[k] == null ? null : JSON.parse(e.b[k]), [], ops); const root = { v: hxClone(S[k] ?? null) }; conf += hxAplica(root, ops, 1).conf; S[k] = root.v ?? EMPTY()[k]; SNAP[k] = JSON.stringify(S[k]); }
+    else { S[k] = e.b[k] == null ? EMPTY()[k] : JSON.parse(e.b[k]); SNAP[k] = e.b[k] ?? JSON.stringify(S[k]); }
+    depois[k] = SNAP[k]; dirty.add(k); if (!EX_MODE) walPut(k, SNAP[k]); }
+  to.push({ b: back, a: depois, l: e.l, h: e.h }); hxMarca(e.h, from === UNDO); VER++; applyLists(); flushSoon(); render();
+  toast(`${e.l ? `${msg[0]}: ${e.l}` : msg[0]}${conf ? ` · ${plural(conf, "parte mudou", "partes mudaram")} depois e ficou como está` : ""}`, { l: from === UNDO ? "Refazer" : "Desfazer", f: from === UNDO ? redo : undo });
   if ("secretario" in e.b || "integ" in e.b) lemGcSync();   /* lembrete que sumiu ou voltou: o evento no Google acompanha */
 }
 const undo = () => UNDO.length ? swapState(UNDO, REDO, ["Desfeito", "Nada para desfazer"]) : EX_MODE ? toast("Nada para desfazer") : hxVolta();   /* memória vazia (recarregou): o histórico guardado */
@@ -491,7 +495,7 @@ function usoConta(tipo, k, n = 1) {
 
 /* diário de escrita: a edição que ainda não chegou ao banco fica neste aparelho, com a revisão em que se baseou */
 const WALP = "atlas4_wal_";
-function walPut(k, json) { if (STORE?.kind !== "db" || EX_MODE) return; try { localStorage.setItem(WALP + k, `{"b":${JSON.stringify(REV[k] ?? null)},"t":${Date.now()},"v":${json}}`); WALT[k] = ++WSEQ; } catch {} }
+function walPut(k, json) { if (STORE?.kind !== "db" || EX_MODE) return; if (json.length > 1e6) { walDrop(k); return; } try { localStorage.setItem(WALP + k, `{"b":${JSON.stringify(REV[k] ?? null)},"t":${Date.now()},"v":${json}}`); WALT[k] = ++WSEQ; } catch {} }
 function walDrop(k) { try { localStorage.removeItem(WALP + k); } catch {} delete WALT[k]; }
 function walRead() {
   const o = {};

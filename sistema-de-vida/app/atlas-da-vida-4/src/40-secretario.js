@@ -84,6 +84,7 @@ function secParseLembrete(txt) { const P = lemParse(txt); if (!P.texto) return n
 function secLembrar(l) { secData().lembretes.push({ id: uid(), texto: l.texto.slice(0, 200), quando: l.quando, rep: l.rep || "", min: +l.min || 0, feito: false, avisado: false, at: Date.now(), origem: l.origem || "você" }); touch("secretario", { label: `Lembrete criado: ${trunc(l.texto, 40)}` }); }
 function secTick() {
   if (!LOADED) return; if (lsTick()) return; if (lemTick()) return;
+  if (pomoFocando() && pomoCfg().quieto) { secFab(); return; }   /* foco de um pomodoro: os avisos do Secretário esperam a pausa (lembretes com hora não) */
   /* proatividade: avisa uma vez por dia o que é novo, conforme o perfil */
   const pf = secPerfil(); if (SEC.open || pf.pro === "baixa" || pf.pro === "minima") { secFab(); return; }
   const seen = secLS("seen") || {}, day = seen[TODAY] || [], its = secItems().filter(i => i.st === "crit" || (pf.pro === "alta" && i.st === "warn")).filter(i => !day.includes(i.id));

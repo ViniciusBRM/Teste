@@ -1,3 +1,4 @@
 out/
 __pycache__/
 jspdf.umd.min.js
+vendor/

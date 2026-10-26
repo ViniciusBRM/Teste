@@ -5,6 +5,7 @@ ROOT = pathlib.Path(__file__).parent
 HTML = (ROOT.parent.parent / "atlas-da-vida-4.html").read_text()   # testes/ -> atlas-da-vida-4/ -> app/
 CHROME = os.environ.get("CHROMIUM_PATH") or next((str(x) for x in sorted(pathlib.Path("/opt/pw-browsers").glob("chromium-*/chrome-linux/chrome"))), None)
 JSPDF = ROOT / "jspdf.umd.min.js"   # opcional: cópia local do jsPDF 2.5.1 para testar o PDF sem internet
+VENDOR = ROOT / "vendor"   # opcional: pdf.js 3.11.174 (pdf.min.js e pdf.worker.min.js) para ler PDF sem internet; sem a pasta, vem do cdnjs
 SKEL = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui;background:#fafafa}img{max-width:100%}[hidden]{display:none!important}</style></head><body>'
 
 MOCK = r"""
@@ -45,6 +46,16 @@ MOCK = r"""
     let text = "";
     const emit = async chunk => { for (const part of chunk.match(/.{1,40}/gs)) { text += part; opts.onText && opts.onText({ text, delta: part }); await sleep(6); } };
     const P = promptOf(input);
+    /* arquivos do PMO: imagem ou PDF digitalizado (transcrição), anexos com ferramentas, anexos sem ferramentas, plano de foco */
+    const nImg = [].concat(opts.images || []).length;
+    if (nImg && /Transcreva TODO o texto visível/.test(P)) { window.__imgPrompts = [...(window.__imgPrompts || []), P]; const p0 = +((P.match(/páginas? (\d+)/) || [])[1] || 1);
+      await emit(Array.from({ length: nImg }, (_, i) => `${nImg > 1 || /página/.test(P) ? `=== p. ${p0 + i} ===\n` : ""}CARTIGLIO Tavola ${12 + i} rev. B (mock)\nConsegna prevista 20/11/2026`).join("\n\n") + "\nDescrição: carimbo de projeto com data de entrega (teste)."); return { text, truncated: false }; }
+    if (T.ler_arquivo && /ARQUIVOS ANEXADOS A ESTA MENSAGEM|TESTE ARQUIVOS/.test(P)) { window.__arqPrompt = P; window.__arqOpts = { tools: (opts.tools || []).map(t => t.name), imgs: nImg }; window.__arqOut = [];
+      for (const [n, a] of (window.__arqPlan || [["ler_arquivo", { arquivo: "A1", buscar: "consegna" }]])) { try { window.__arqOut.push([n, await T[n].execute(a, ctx)]); } catch (e) { window.__arqOut.push([n, { throw: String(e.message || e) }]); } }
+      await emit("Li os anexos (teste). **A1** traz a data de consegna; proponho o marco e a importação.\n\n**Próximos passos:** aprove as propostas."); return { text, truncated: false }; }
+    if (!opts.tools && /ARQUIVOS ANEXADOS A ESTA MENSAGEM/.test(P)) { window.__arqPrompt = P; await emit("Sem ferramentas (teste): proponho o marco.\n```atlas\n" + JSON.stringify({ acoes_ck: window.__arqBlock || [{ tipo: "criar_marco", dados: { nome: "Consegna PFTE (fallback)", data: "2026-12-15", tipo: "consegna", fonte: "A1" } }] }) + "\n```"); return { text, truncated: false }; }
+    if (T.planejar_foco && /plano de pomodoros de hoje/.test(P)) { window.__focoPrompt = P; window.__focoOut = await T.planejar_foco.execute(window.__focoPlan || { itens: [{ tarefa: "T3", pomodoros: 2 }, { texto: "Responder e-mails (teste)", pomodoros: 1 }] }, ctx);
+      await emit("Plano de foco proposto (teste): T3 primeiro porque vence antes."); return { text, truncated: false }; }
     if (T.ler_dados && /TESTE LER DADOS/.test(P)) { window.__ldPrompt = P; window.__ldOut = []; for (const a of (window.__ldArgs || [{}])) window.__ldOut.push(await T.ler_dados.execute(a, ctx)); await emit("Li os dados: " + window.__ldOut.map(o => String(o).split("\n")[0]).join(" / ")); return { text, truncated: false }; }
     if (window.__csFail > 0 && /Conselho|CONSELHO/.test(P)) { window.__csFail--; throw { code: window.__csFailCode || "upstream_error", message: "mock" }; }
     if (/TAREFA: RESUMO DO CONSELHO/.test(P)) { await emit("Resumo de teste: sono e gastos ligados; amizades em queda; o CEO quer proteger o sono."); return { text, truncated: false }; }
@@ -228,6 +239,7 @@ async def open_page(p, w=1440, h=900, theme="dark", cfg=None, hash_=""):
     html = SKEL + HTML + "</body></html>"
     await pg.route("https://atlas.test/", lambda r: r.fulfill(body=html, content_type="text/html"))
     await pg.route("https://cdnjs.cloudflare.com/**", lambda r: r.fulfill(path=str(JSPDF), content_type="application/javascript") if JSPDF.exists() else r.continue_())
+    await pg.route("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/**", lambda r: r.fulfill(path=str(VENDOR / r.request.url.rsplit("/", 1)[1]), content_type="application/javascript") if (VENDOR / r.request.url.rsplit("/", 1)[1]).exists() else r.continue_())
     await pg.route("https://fonts.googleapis.com/**", lambda r: r.fulfill(body="", content_type="text/css"))
     if (cfg or {}).get("cjkFont"):  # fonte de pincel dos selos servida localmente (só nas capturas)
         await pg.route("https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng**", lambda r: r.fulfill(body="@font-face{font-family:'Ma Shan Zheng';src:url(https://fonts.test/msz.woff2) format('woff2')}", content_type="text/css"))
