@@ -40,9 +40,136 @@ function pLanc(R) {
     ${panel(`Lançamentos de ${mlabel(R.mk)} <small>${plural(lm.length, "lançamento", "lançamentos")}</small>`, `<div class="filters"><div class="dsearch">${ic("search")}<input id="lf_q" type="search" placeholder="Filtrar" value="${esc(LF.q)}" aria-label="Filtrar lançamentos"></div><div class="segs">${[["", "Todos"], ["Despesa", "Despesas"], ["Receita", "Receitas"], ["Aporte", "Aportes"]].map(([k, l]) => `<button type="button" class="seg" data-lft="${k}" aria-pressed="${LF.tipo === k}">${l}</button>`).join("")}</div><select id="lf_cat" aria-label="Categoria"><option value="">Todas as categorias</option>${cats.map(c => `<option${LF.cat === c ? " selected" : ""}>${esc(c)}</option>`).join("")}</select><a class="lnk" href="#integ">Importar extrato (CSV)</a></div>
       ${table("lanc", lm, [["Data", l => fmtD(l.data), "num"], ["Tipo", l => `<span class="tipo t-${slug(l.tipo)}">${esc(l.tipo)}</span>`], ["Categoria", l => l.tipo === "Despesa" ? `<span class="gtag" style="--c:${GCOL[CAT_DESP[l.cat] || "Estilo de vida"]}">${esc(l.cat)}</span>` : esc(l.cat)], ["Descrição", l => esc(l.desc) + (l.origem ? ` <span class="chip xs">${esc(l.origem)}</span>` : "")], ["Conta", l => esc(l.conta || ""), "opt"], ["Valor", l => `<span class="${l.tipo === "Receita" ? "st-good" : ""}">${eur(+l.valor, 2)}</span>`, "num"]], { empty: "Nenhum lançamento neste mês." })}`, { act: addBtn("lanc", "Novo lançamento") })}`;
 }
+/* ---------------------------------------------------------------- Finanças: orçamento semanal, planejado × executado
+   Cada teto mensal de Orçamento & patrimônio vira cota diária (teto ÷ dias do mês) e a semana soma 7 cotas; a semana que
+   cruza a virada do mês usa a cota de cada mês. Dividir por 4 daria mais do que o mês tem (o mês tem ~4,3 semanas).
+   Contas com data (Casa & docs → Contas e assinaturas com dia de cobrança) aparecem na semana em que vencem. O que o plano
+   prevê numa categoria fixa e ainda não tem data vira reserva da semana, para não sumir do orçamento.
+   Renda do plano = salário líquido + buono pasto × dias úteis do mês (seg–sex, sem feriados da Itália e San Giovanni em Torino).
+   Executado = lançamentos de despesa da semana (todas as contas e cartões; receitas e aportes ficam de fora), separados em
+   variáveis e fixas pela mesma lista OSEM_FIXAS. Lançamento com data depois de hoje conta como agendado, não como executado.
+   Ajustes › osemDesde (AAAA-MM) marca o mês em que o plano começou: antes dele não há o que comparar. */
+const OSEM_FIXAS = ["Moradia", "Contas da casa", "Assinaturas", "Impostos & taxas", "Dívidas & financiamentos"];
+let OSEM_OFF = 0;
+const osemIni = () => addDays(weekStart(TODAY), OSEM_OFF * 7);
+const osemSub = () => { const i = osemIni(); return `Semana de ${fmtD(i)} a ${fmtD(addDays(i, 6))}`; };
+function osemPascoa(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3),
+    h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  return `${y}-${pad(Math.floor((h + l - 7 * m + 114) / 31))}-${pad(((h + l - 7 * m + 114) % 31) + 1)}`;
+}
+const OSEM_FER = {};
+function osemFeriados(y) {
+  if (OSEM_FER[y]) return OSEM_FER[y];
+  const s = new Set(["01-01", "01-06", "04-25", "05-01", "06-02", "06-24", "08-15", "11-01", "12-08", "12-25", "12-26"].map(x => `${y}-${x}`));
+  s.add(addDays(osemPascoa(y), 1)); return (OSEM_FER[y] = s);
+}
+const osemUtil = d => { const w = parse(d).getDay(); return w !== 0 && w !== 6 && !osemFeriados(+d.slice(0, 4)).has(d); };
+function osemUteisMes(mk) { let n = 0; for (let i = 1; i <= dim(mk); i++) if (osemUtil(`${mk}-${pad(i)}`)) n++; return n; }
+const osemNum = v => v === "" || v == null || isNaN(+v) ? null : +v;
+function osemPlanoMes(mk) {
+  const sal = osemNum(S.cfg.salarioPlano), bd = osemNum(S.cfg.buonoDia) || 0, du = osemUteisMes(mk), buoni = bd * du;
+  const tot = sum(Object.values(S.orc || {})), renda = sal == null ? null : sal + buoni;
+  return { sal, bd, du, buoni, renda, tot, poup: renda == null ? null : renda - tot, taxa: renda ? (renda - tot) / renda : null };
+}
+function osemCalc(ini = osemIni(), fim = addDays(ini, 6)) {
+  const dias = Array.from({ length: diff(fim, ini) + 1 }, (_, i) => addDays(ini, i));
+  const cota = m => dias.reduce((a, d) => a + (+m || 0) / dim(d.slice(0, 7)), 0);
+  const contas = [], datado = {};
+  for (const c of S.contasCasa || []) {
+    const cat = /aluguel|condom/i.test(c.cat || "") ? "Moradia" : "Contas da casa", p = PER_M[c.periodo];
+    if (c.venc && p) datado[cat] = (datado[cat] || 0) + (+c.valor || 0) / p;
+    for (const d of contaOcorr(c, ini, fim)) contas.push({ d, nome: c.conta, cat, valor: +c.valor || 0, pago: contaPaga(c, d) });
+  }
+  for (const a of S.assin || []) {
+    const dia = Math.round(+a.dia); if (a.periodo !== "Mensal" || !(dia >= 1 && dia <= 31)) continue;
+    datado.Assinaturas = (datado.Assinaturas || 0) + (+a.valor || 0);
+    for (const d of dias) if (+d.slice(8) === Math.min(dia, dim(d.slice(0, 7)))) contas.push({ d, nome: a.servico, cat: "Assinaturas", valor: +a.valor || 0, pago: null });
+  }
+  contas.sort((x, y) => x.d.localeCompare(y.d));
+  const ordem = [...Object.keys(CAT_DESP), ...Object.keys(S.orc || {}).filter(c => !(c in CAT_DESP))];
+  const vars = ordem.filter(c => !OSEM_FIXAS.includes(c) && +S.orc[c] > 0).map(c => ({ cat: c, mes: +S.orc[c], sem: cota(S.orc[c]) }));
+  const reservas = OSEM_FIXAS.map(c => { const mes = Math.max(0, (+S.orc[c] || 0) - (datado[c] || 0)); return { cat: c, mes, sem: cota(mes) }; }).filter(r => r.mes > 0.005);
+  const uteis = dias.filter(osemUtil).length, bd = osemNum(S.cfg.buonoDia) || 0;
+  const poupSem = dias.reduce((a, d) => { const P = osemPlanoMes(d.slice(0, 7)); return P.poup == null ? a : a + P.poup / dim(d.slice(0, 7)); }, 0);
+  const varSem = sum(vars.map(v => v.sem)), contasSem = sum(contas.map(c => c.valor)), resSem = sum(reservas.map(r => r.sem));
+  return { ini, fim, dias, vars, contas, reservas, varSem, contasSem, resSem, total: varSem + contasSem + resSem, uteis, buoni: uteis * bd, poupSem, temRenda: osemNum(S.cfg.salarioPlano) != null };
+}
+/* executado entre duas datas: por categoria, e o total de variáveis e de fixas (real = até hoje; agendado = data futura) */
+function osemExec(ini, fim) {
+  const cat = {}, fixas = [], E = { var: 0, fix: 0, agVar: 0, agFix: 0 };
+  for (const l of S.lanc) {
+    if (!l.data || l.data < ini || l.data > fim || l.tipo === "Receita" || l.tipo === "Aporte") continue;
+    const v = +l.valor || 0, fx = OSEM_FIXAS.includes(l.cat), ag = l.data > TODAY, o = cat[l.cat] || (cat[l.cat] = { real: 0, ag: 0 });
+    if (ag) { o.ag += v; E[fx ? "agFix" : "agVar"] += v; } else { o.real += v; E[fx ? "fix" : "var"] += v; }
+    if (fx) fixas.push({ ...l, ag });
+  }
+  fixas.sort((a, b) => a.data.localeCompare(b.data));
+  return { ...E, cat, fixas, total: E.var + E.fix, ag: E.agVar + E.agFix };
+}
+const osemDesde = () => /^\d{4}-\d{2}$/.test(S.cfg.osemDesde || "") ? S.cfg.osemDesde : "";
+const osemCompara = mk => !osemDesde() || mk >= osemDesde();
+/* as semanas (seg–dom) de um mês, cortadas nos dias do mês: somadas, dão o mês inteiro */
+function osemSemanasMes(mk) {
+  const de = `${mk}-01`, ate = `${mk}-${pad(dim(mk))}`, out = [];
+  for (let s = weekStart(de); s <= ate; s = addDays(s, 7)) {
+    const ini = s < de ? de : s, fim = addDays(s, 6) > ate ? ate : addDays(s, 6), W = osemCalc(ini, fim), E = osemExec(ini, fim);
+    out.push({ sem: s, ini, fim, W, E });
+  }
+  return out;
+}
+const osemSt = (real, plan, ritmo = 1) => !plan ? (real > 0.005 ? "crit" : "none") : real > plan + 0.005 ? "crit" : real / plan > ritmo + .15 ? "warn" : "good";
+function osemComparaMes(mk, semAtual) {
+  const S2 = osemSemanasMes(mk), sg = v => `<span class="${v < -0.005 ? "st-crit" : "st-good"}">${v < -0.005 ? "−" : "+"}${eur(Math.abs(v), 2)}</span>`;
+  const T = S2.reduce((a, x) => ({ pv: a.pv + x.W.varSem, ev: a.ev + x.E.var, pf: a.pf + x.W.contasSem + x.W.resSem, ef: a.ef + x.E.fix, ag: a.ag + x.E.ag }), { pv: 0, ev: 0, pf: 0, ef: 0, ag: 0 });
+  const cel = (real, ag) => `${eur(real, 2)}${ag > 0.005 ? `<small>+ ${eur(ag, 2)} agendado</small>` : ""}`;
+  const row = x => { const pt = x.W.total, et = x.E.total, fut = x.ini > TODAY;
+    return `<tr class="${x.sem === semAtual ? "on" : ""}" data-act="osemgo" data-sem="${x.sem}" title="Abrir esta semana" style="cursor:pointer"><td>${fmtD(x.ini)} a ${fmtD(x.fim)}${x.ini !== x.sem || x.fim !== addDays(x.sem, 6) ? `<small>${plural(diff(x.fim, x.ini) + 1, "dia", "dias")} deste mês</small>` : ""}</td>
+      <td class="n">${eur(x.W.varSem, 2)}</td><td class="n">${fut ? "–" : cel(x.E.var, x.E.agVar)}</td><td class="n">${eur(x.W.contasSem + x.W.resSem, 2)}</td><td class="n">${fut ? "–" : cel(x.E.fix, x.E.agFix)}</td>
+      <td class="n"><b>${eur(pt, 2)}</b></td><td class="n"><b>${fut ? "–" : eur(et, 2)}</b>${x.E.ag > 0.005 ? `<small>+ ${eur(x.E.ag, 2)} agendado</small>` : ""}</td><td class="n">${fut ? "–" : sg(pt - et)}</td></tr>`; };
+  return `<div class="hscroll"><table class="ostb"><thead><tr><th>Semana</th><th class="n">Variáveis plan.</th><th class="n">Variáveis exec.</th><th class="n">Fixas plan.</th><th class="n">Fixas exec.</th><th class="n">Total plan.</th><th class="n">Total exec.</th><th class="n">Sobra</th></tr></thead>
+    <tbody>${S2.map(row).join("")}<tr class="ostot"><td><b>${mlabel(mk)}</b></td><td class="n">${eur(T.pv, 2)}</td><td class="n">${cel(T.ev, 0)}</td><td class="n">${eur(T.pf, 2)}</td><td class="n">${eur(T.ef, 2)}</td><td class="n"><b>${eur(T.pv + T.pf, 2)}</b></td><td class="n"><b>${eur(T.ev + T.ef, 2)}</b>${T.ag > 0.005 ? `<small>+ ${eur(T.ag, 2)} agendado</small>` : ""}</td><td class="n">${sg(T.pv + T.pf - T.ev - T.ef)}</td></tr></tbody></table></div>
+    <p class="muted small">Sobra = planejado − executado (verde: ficou dentro; vermelho: passou). Semanas futuras ficam com “–”. Clique numa semana para abrir o detalhe por categoria.</p>`;
+}
+function pFinSemana() {
+  const W = osemCalc(), mk = W.dias[3].slice(0, 7), P = osemPlanoMes(mk), cmp = osemCompara(mk), E = osemExec(W.ini, W.fim);
+  const ritmo = W.fim <= TODAY ? 1 : W.ini > TODAY ? 0 : (diff(TODAY, W.ini) + 1) / 7, fut = W.ini > TODAY;
+  const linha = v => `<div class="osr"><span>${esc(v.cat)}<small>${eur(v.mes, 2)} no mês</small></span><strong>${eur(v.sem, 2)}</strong></div>`;
+  const extras = Object.keys(E.cat).filter(c => !OSEM_FIXAS.includes(c) && !W.vars.some(v => v.cat === c)).map(c => ({ cat: c, mes: 0, sem: 0 }));
+  const linhaX = v => { const x = E.cat[v.cat] || { real: 0, ag: 0 }, st = osemSt(x.real, v.sem, ritmo);
+    return `<div class="orcr osx"><span>${esc(v.cat)}<small>${v.mes ? `${eur(v.mes, 2)} no mês` : "sem teto no plano"}${x.ag > 0.005 ? ` · + ${eur(x.ag, 2)} agendado` : ""}</small></span><div class="bt"><i class="${fut ? "none" : st}" style="width:${v.sem ? clamp(x.real / v.sem) * 100 : x.real > 0 ? 100 : 0}%"></i><u style="left:${ritmo * 100}%"></u></div><em class="${fut ? "" : `st-${st}`}">${fut ? "–" : eur(x.real, 2)}</em><b>${eur(v.sem, 2)}</b></div>`; };
+  const pago = l => `<div class="osc"><span class="mono">${esc(DOWS[parse(l.data).getDay()])} ${fmtD(l.data)}</span><span><b>${esc(l.desc || l.cat)}</b><small>${esc(l.cat)} · ${esc(l.conta || "")}</small></span><em>${eur(+l.valor || 0, 2)}</em>${l.ag ? pill("warn", "agendado") : pill("good", "pago")}</div>`;
+  const conta = c => `<div class="osc"><span class="mono">${esc(DOWS[parse(c.d).getDay()])} ${fmtD(c.d)}</span><span><b>${esc(c.nome)}</b><small>${esc(c.cat)}</small></span><em>${eur(c.valor, 2)}</em>${c.pago === true ? pill("good", "paga") : c.pago === false ? pill(c.d < TODAY ? "crit" : "warn", c.d < TODAY ? "não marcada" : "a pagar") : pill("none", "cobrança automática")}</div>`;
+  const prox = Array.from({ length: 6 }, (_, k) => osemCalc(addDays(W.ini, 7 * k)));
+  const meses = [0, 1, 2, 3].map(i => addMonth(mk, i));
+  return `<div class="osnav"><button type="button" class="btn sm" data-act="osemprev" aria-label="Semana anterior">‹ Anterior</button><b>${osemSub()}</b>${OSEM_OFF ? `<button type="button" class="btn sm ghost" data-act="osemhoje">Esta semana</button>` : ""}<button type="button" class="btn sm" data-act="osemnext" aria-label="Próxima semana">Próxima ›</button></div>
+    ${kpiRow([kmini("var(--a-fin)", "Orçamento da semana", eur(W.total, 2), `variáveis ${eur(W.varSem)} · contas ${eur(W.contasSem + W.resSem)}`),
+      ...(cmp ? [kmini("var(--ink-2)", "Executado na semana", fut ? "–" : eur(E.total, 2), fut ? "semana ainda não começou" : `variáveis ${eur(E.var)} de ${eur(W.varSem)} · fixas ${eur(E.fix)} de ${eur(W.contasSem + W.resSem)}${E.ag > 0.005 ? ` · + ${eur(E.ag)} agendado` : ""}`, fut ? "" : E.total > W.total + 0.005 ? "crit" : "good")] : []),
+      kmini("var(--a-car)", "Variáveis da semana", eur(W.varSem, 2), "mercado, restaurantes e o resto do dia a dia"),
+      kmini("var(--warn)", "Contas da semana", eur(W.contasSem + W.resSem, 2), W.contas.length ? `${plural(W.contas.length, "vence", "vencem")} ${eur(W.contasSem, 2)} · reserva ${eur(W.resSem, 2)}` : `reserva para contas sem data`),
+      kmini("var(--good)", "Poupança da semana", W.temRenda ? eur(W.poupSem, 2) : "–", W.temRenda ? `${eur(P.poup, 2)} no mês · ${pct(P.taxa, 1)}` : "preencha o salário abaixo", W.temRenda && P.poup < 0 ? "crit" : ""),
+      kmini("var(--a-pro)", "Buoni pasto (Satispay)", eur(W.buoni, 2), `${plural(W.uteis, "dia útil", "dias úteis")} × ${eur(osemNum(S.cfg.buonoDia) || 0, 2)}`)])}
+    ${panel(`${ic("gauge")}Planejado × executado · ${mlabel(mk)}`, cmp ? osemComparaMes(mk, W.ini) : `<div class="empty">O plano começou em ${mlabel(osemDesde())}: antes disso não há planejado para comparar. Mude o mês em Planejamento, mais abaixo.</div>`)}
+    <div class="g2c">
+      ${panel(`${ic("coins")}Cotas variáveis da semana <small>${cmp ? `executado ${fut ? "–" : eur(E.var, 2)} de ` : ""}${eur(W.varSem, 2)}</small>`, !W.vars.length && !extras.length ? `<div class="empty">Defina os tetos em Orçamento & patrimônio.</div>` : cmp ? `<div class="orcr osx osh"><span>Categoria</span><span>Uso da cota</span><em>Executado</em><b>Planejado</b></div><div class="orcl">${[...W.vars, ...extras].map(linhaX).join("")}</div>` : `<div class="orcl">${W.vars.map(linha).join("")}</div>`)}
+      ${panel(`${ic("cal")}Contas da semana <small>${eur(W.contasSem + W.resSem, 2)}</small>`, `${W.contas.length ? W.contas.map(conta).join("") : `<div class="empty">Nenhuma conta com data vence nesta semana.</div>`}${W.reservas.length ? `<div class="osres"><b>Reserva para contas sem data</b>${W.reservas.map(r => `<div class="osr"><span>${esc(r.cat)}<small>${eur(r.mes, 2)} no mês ainda sem dia de cobrança</small></span><strong>${eur(r.sem, 2)}</strong></div>`).join("")}<p class="muted small">Cadastre o dia de cada conta em Casa & docs → Contas, e o dia de cada assinatura em Orçamento & patrimônio → Assinaturas, para ela aparecer na semana em que vence.</p></div>` : ""}${cmp && !fut ? `<div class="osres"><b>Pago nesta semana · ${eur(E.fix, 2)} de ${eur(W.contasSem + W.resSem, 2)}</b>${E.fixas.length ? E.fixas.map(pago).join("") : `<div class="empty">Nenhuma despesa fixa lançada nesta semana.</div>`}</div>` : ""}`)}
+      ${panel(`${ic("target")}Planejamento de ${mlabel(mk)}`, `<div class="form f2"><label>Salário líquido do plano<input type="number" step="0.01" data-cfg="salarioPlano" value="${S.cfg.salarioPlano ?? ""}"></label><label>Buono pasto por dia útil<input type="number" step="0.01" data-cfg="buonoDia" value="${S.cfg.buonoDia ?? ""}"></label><label>Comparar com o executado desde<input type="month" data-cfg="osemDesde" value="${esc(osemDesde())}"></label></div>
+        <div class="orct"><span>Salário líquido</span><b>${P.sal == null ? "–" : eur(P.sal, 2)}</b><span>Buoni pasto (Satispay) · ${plural(P.du, "dia útil", "dias úteis")} × ${eur(P.bd, 2)}</span><b>${eur(P.buoni, 2)}</b><span>Renda do mês</span><b>${P.renda == null ? "–" : eur(P.renda, 2)}</b><span>Total planejado</span><b>${eur(P.tot, 2)}</b><span>Poupança planejada</span><b class="${P.poup == null ? "" : P.poup < 0 ? "st-crit" : "st-good"}">${P.poup == null ? "–" : `${eur(P.poup, 2)} · ${pct(P.taxa, 1)}`}</b></div>
+        <p class="muted small">Buoni nos próximos meses: ${meses.map(m => { const x = osemPlanoMes(m); return `${mabbr(m)} ${eur(x.buoni, 0)} (${x.du} dias)`; }).join(" · ")}. Férias e faltas reduzem o valor.</p>`)}
+      ${panel(`${ic("week")}Próximas semanas`, `<div class="hscroll"><table class="ostb"><thead><tr><th>Semana</th><th class="n">Variáveis</th><th class="n">Contas</th><th class="n">Total</th><th class="n">Poupança</th></tr></thead><tbody>${prox.map((x, k) => `<tr class="${k ? "" : "on"}"><td>${fmtD(x.ini)} a ${fmtD(x.fim)}${x.contas.length ? `<small>${esc(x.contas.map(c => c.nome).join(", "))}</small>` : ""}</td><td class="n">${eur(x.varSem)}</td><td class="n">${eur(x.contasSem + x.resSem)}</td><td class="n"><b>${eur(x.total)}</b></td><td class="n">${x.temRenda ? eur(x.poupSem) : "–"}</td></tr>`).join("")}</tbody></table></div>`)}
+    </div>
+    <p class="note">${ic("info")}<span>Planejado: os tetos vêm de Orçamento & patrimônio. Cada teto mensal vira uma cota por dia (teto ÷ dias do mês), e a semana soma 7 dias. Dividir por 4 passaria do mês, que tem cerca de 4,3 semanas. Executado: as despesas lançadas na semana, de todas as contas e cartões (buoni inclusos); receitas e aportes ficam de fora. Conta fixa sem dia de cobrança é planejada como reserva diária, então a semana em que ela é paga aparece acima do plano e as outras abaixo.</span></p>`;
+}
+function osemClick(t) {
+  const a = t.dataset.act;
+  if (a === "osemprev" || a === "osemnext" || a === "osemhoje") { OSEM_OFF = a === "osemhoje" ? 0 : OSEM_OFF + (a === "osemprev" ? -1 : 1); render(); return true; }
+  if (a === "osemgo" && t.dataset.sem) { OSEM_OFF = Math.round(diff(t.dataset.sem, weekStart(TODAY)) / 7); render(); return true; }
+  return false;
+}
+
 function pOrc(R) {
   const F = R.fin, p = S.patr[R.mk] || {};
-  return `<div class="g2c">${panel(`Orçamento por categoria <small>uso · ritmo do mês ${pct(R.ritmo)}</small>`, `<div class="orcl">${Object.keys(CAT_DESP).map(c => { const x = R.orcCats.find(o => o.cat === c) || { real: 0, plan: 0, p: null, st: null }; return `<div class="orcr"><span>${esc(c)}<small>${esc(CAT_DESP[c])}</small></span><div class="bt"><i class="${x.st || "none"}" style="width:${clamp(x.p ?? 0) * 100}%"></i><u style="left:${R.ritmo * 100}%"></u></div><em>${eur(x.real)}</em><input id="orc_${slug(c)}" type="number" aria-label="Orçamento de ${esc(c)}" data-orc="${esc(c)}" value="${S.orc[c] ?? ""}" placeholder="plano"></div>`; }).join("")}</div><div class="orct"><span>Total planejado</span><b>${eur(R.orcTot)}</b><span>Gasto até agora</span><b>${eur(F.desp)}</b>${R.proj != null ? `<span>Projeção do mês</span><b class="${R.proj > R.orcTot ? "st-crit" : "st-good"}">${eur(R.proj)}</b>` : ""}</div>`)}
+  return `<div class="g2c">${panel(`Orçamento por categoria <small>uso · ritmo do mês ${pct(R.ritmo)}</small>`, `<div class="orcl">${Object.keys(CAT_DESP).map(c => { const x = R.orcCats.find(o => o.cat === c) || { real: 0, plan: 0, p: null, st: null }; return `<div class="orcr"><span>${esc(c)}<small>${esc(CAT_DESP[c])}</small></span><div class="bt"><i class="${x.st || "none"}" style="width:${clamp(x.p ?? 0) * 100}%"></i><u style="left:${R.ritmo * 100}%"></u></div><em>${eur(x.real)}</em><input id="orc_${slug(c)}" type="number" aria-label="Orçamento de ${esc(c)}" data-orc="${esc(c)}" value="${S.orc[c] ?? ""}" placeholder="plano"></div>`; }).join("")}</div><div class="orct">${(() => { const P = osemPlanoMes(R.mk); return P.renda == null ? "" : `<span>Renda do plano <small class="muted">salário ${eur(P.sal)} + buoni ${eur(P.buoni)} (${P.du} dias úteis)</small></span><b>${eur(P.renda, 2)}</b>`; })()}<span>Total planejado</span><b>${eur(R.orcTot)}</b>${(() => { const P = osemPlanoMes(R.mk); return P.poup == null ? "" : `<span>Poupança planejada</span><b class="${P.poup < 0 ? "st-crit" : "st-good"}">${eur(P.poup, 2)} · ${pct(P.taxa, 1)}</b>`; })()}<span>Gasto até agora</span><b>${eur(F.desp)}</b>${R.proj != null ? `<span>Projeção do mês</span><b class="${R.proj > R.orcTot ? "st-crit" : "st-good"}">${eur(R.proj)}</b>` : ""}</div>`)}
     <div class="stack">${panel(`Patrimônio · fim de ${mlabel(R.mk)} <small>preencha no fim do mês</small>`, `<div class="form f2">${[["contas", "Contas e caixa"], ["reserva", "Reserva de emergência"], ["invest", "Investimentos"], ["outros", "Outros bens"], ["dividas", "(−) Dívidas"]].map(([k, l]) => `<label>${l}<input id="patr_${k}" type="number" data-patr="${k}" value="${p[k] ?? ""}"></label>`).join("")}</div><div class="minis">${kmini("var(--accent)", "Patrimônio líquido", R.pl == null ? "–" : eur(R.pl), R.plVar == null ? "" : `${sgn(R.plVar, eur)} no mês`)}${kmini(GCOL["Poupança"], "Reserva cobre", R.reserva == null ? "–" : num(R.reserva) + " meses", `meta ${S.cfg.metaReserva}`)}</div>`)}
     ${panel("Distribuição da receita <small>referência 50/30/20</small>", hbars([...R.dist.map(d => ({ l: d.g, v: F.rec ? d.v / F.rec : 0, color: GCOL[d.g] })), { l: "Poupança", v: F.rec ? Math.max(0, F.res) / F.rec : 0, color: GCOL["Poupança"] }], { fmt: pct, max: 1 }))}
     ${panel(`Assinaturas <small>${eur(sum(R.ass.map(a => a.mensal)), 2)} por mês</small>`, table("assin", R.ass, [["Serviço", a => `<b>${esc(a.servico)}</b>`], ["Por mês", a => eur(a.mensal, 2), "num"], ["Uso", a => a.uso === "Baixo" ? pill("crit", "cancelar?") : esc(a.uso)]]), { act: addBtn("assin", "Nova") })}
