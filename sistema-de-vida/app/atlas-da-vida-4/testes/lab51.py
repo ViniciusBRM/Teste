@@ -1,8 +1,9 @@
 """Finanças › Orçamento semanal: planejado × executado por categoria (dados fictícios).
-Quadro do mês com uma linha por categoria e uma coluna por semana (cortada nos dias do mês), subtotais de variáveis e
-fixas, coluna do mês = tetos; tabela da semana com Planejado, Executado e Sobra; receitas e aportes fora; data futura
-como agendado; categoria só mensal fora das semanas (linha à parte) e a caixa para marcar; clique na semana; mês de
-início do plano (osemDesde); celular sem rolagem lateral."""
+Semanas seg–dom do mês da quinta-feira (4 ou 5 por mês); categorias semanais com teto ÷ semanas do mês, igual em todas;
+categorias mensais (padrão: as fixas; caixa para marcar) só no mês inteiro; quadro do mês com uma coluna por semana;
+tabela da semana com Planejado, Executado e Sobra e, embaixo, os lançamentos que alimentaram cada categoria (subtotal =
+executado); lista das mensais do mês; receitas e aportes fora; data futura como agendado; clique na semana; mês de início
+do plano (osemDesde); celular sem rolagem lateral."""
 import asyncio, json
 from harness import *
 ok = 0; bad = 0
@@ -13,20 +14,21 @@ def chk(c, msg):
 U = "data/users/u_test/"
 L = lambda i, d, cat, v, tipo="Despesa", conta="Conta corrente", desc="": {"id": f"t{i:03d}", "data": d, "tipo": tipo, "cat": cat, "valor": v, "conta": conta, "desc": desc or f"{cat} (teste)"}
 LANC = [L(1, "2026-10-31", "Mercado", 40), L(2, "2026-11-01", "Mercado", 10), L(3, "2026-11-03", "Restaurantes & cafés", 25),
-        L(4, "2026-11-05", "Moradia", 500, desc="Aluguel (teste)"), L(5, "2026-11-10", "Mercado", 55.5), L(6, "2026-11-12", "Contas da casa", 60, desc="Luz (teste)"),
+        L(4, "2026-11-05", "Moradia", 500, desc="Aluguel (teste)"), L(5, "2026-11-10", "Mercado", 55.5, desc="Feira (teste)"), L(6, "2026-11-12", "Contas da casa", 60, desc="Luz (teste)"),
         L(7, "2026-11-12", "Compras", 30), L(8, "2026-11-16", "Restaurantes & cafés", 12.3), L(9, "2026-11-17", "Mercado", 20, conta="Cartão de crédito"),
         L(10, "2026-11-20", "Contas da casa", 45, desc="Gás (teste)"), L(11, "2026-11-10", "Salário", 2000, tipo="Receita"),
-        L(12, "2026-11-11", "Reserva de emergência", 300, tipo="Aporte"), L(13, "2026-12-01", "Mercado", 99), L(14, "2026-11-10", "Família", 180, desc="Envio mensal (teste)")]
+        L(12, "2026-11-11", "Reserva de emergência", 300, tipo="Aporte"), L(13, "2026-12-01", "Mercado", 99), L(14, "2026-11-10", "Família", 180, desc="Envio mensal (teste)"),
+        L(15, "2026-11-30", "Mercado", 7)]
 ORC = {"Mercado": 200, "Restaurantes & cafés": 100, "Compras": 30, "Moradia": 500, "Contas da casa": 100, "Família": 150}
-SEED = {U + "s_cfg": {"v": {"nome": "Teste", "salarioPlano": 2000, "buonoDia": 7, "osemDesde": "2026-11", "osemMensais": ["Família"]}, "at": 1, "r": "C0"},
+SEED = {U + "s_cfg": {"v": {"nome": "Teste", "salarioPlano": 2000, "buonoDia": 7, "osemDesde": "2026-11"}, "at": 1, "r": "C0"},
         U + "s_orc": {"v": ORC, "at": 1, "r": "O0"}, U + "s_lanc": {"v": LANC, "at": 1, "r": "L0"}, U + "s_assin": {"v": [], "at": 1, "r": "A0"}}
 CFG = {"realBoot": True, "seedStore": json.dumps(SEED), "now": "2026-11-18T10:00:00"}
 TXT = "document.querySelector('main').innerText"
-# quadro do mês: {categoria: [[executado, planejado, agendado?] por coluna]}
 MX = """(() => { const t = document.querySelector('.osmx'); if (!t) return null; const out = {};
-  for (const r of t.querySelectorAll('tbody tr:not(.osgrp)')) { const c = [...r.children]; out[c[0].innerText.trim()] = c.slice(1).map(td => [td.querySelector('b')?.innerText || '', (td.innerText.match(/de (€ [\\d.,]+)/) || [])[1] || '', /agend/.test(td.innerText)]); }
+  for (const r of t.querySelectorAll('tbody tr:not(.osgrp)')) { const c = [...r.children]; out[c[0].innerText.trim()] = c.slice(1).map(td => [td.querySelector('b')?.innerText || '', (td.innerText.match(/de (€ [\\d.,]+)/) || [])[1] || '', /agend/.test(td.innerText), td.colSpan]); }
   return { rows: out, head: [...t.querySelectorAll('thead th')].map(th => th.innerText.trim()), on: [...t.querySelectorAll('thead th')].findIndex(th => th.classList.contains('on')) }; })()"""
 WK = "Object.fromEntries([...document.querySelectorAll('.oswk tbody tr')].map(r => [...r.children]).map(c => [c[0].childNodes[0].textContent.trim(), c.slice(1).map(x => x.innerText.trim())]))"
+LST = "(i) => Object.fromEntries([...document.querySelectorAll('.oslanc')[i].querySelectorAll('.osgl')].map(g => [g.querySelector('.osgh b').innerText, [g.querySelector('.osgh span').innerText, [...g.querySelectorAll('.osli')].map(x => x.innerText.replace(/\\s+/g, ' ').trim())]]))"
 num = lambda s: None if s.strip() in ("–", "") else float(s.replace("€", "").replace("−", "-").replace("+", "").replace(".", "").replace(",", ".").replace(" ", "").strip())
 
 async def main():
@@ -34,40 +36,48 @@ async def main():
         b, pg, errs = await open_page(p, w=1440, h=950, hash_="fin.semana", cfg=CFG)
         await pg.wait_for_timeout(1200)
         M = await pg.evaluate(MX); R = M["rows"]
-        chk(len(M["head"]) == 8 and M["head"][1].startswith("01/11–01/11") and M["head"][6].startswith("30/11–30/11"), f"novembro: 6 semanas cortadas no mês e a coluna do mês ({M['head']})")
-        chk(set(R) >= {"Mercado", "Restaurantes & cafés", "Compras", "Moradia", "Contas da casa", "Subtotal variáveis", "Subtotal fixas", "Total"}, f"uma linha por categoria, subtotais e total ({list(R)})")
-        chk("Família" not in R, "categoria só mensal fora do quadro das semanas")
-        chk(num(R["Total"][-1][1]) == 930 and num(R["Mercado"][-1][1]) == 200, f"coluna do mês = tetos sem a só mensal ({R['Total'][-1][1]} · {R['Mercado'][-1][1]})")
-        chk(abs(sum(num(c[1]) for c in R["Mercado"][:-1]) - 200) < 0.03, "semanas do Mercado somam o teto")
-        # executado até 18/11: Mercado 10 + 55,5 + 20; 31/10 e 01/12 fora; receita, aporte e Família fora; 20/11 (45) agendado
-        chk(num(R["Mercado"][-1][0]) == 85.5 and num(R["Total"][-1][0]) == 712.8, f"executado do mês por categoria e total ({R['Mercado'][-1][0]} · {R['Total'][-1][0]})")
-        chk(R["Contas da casa"][-1][2] and num(R["Contas da casa"][-1][0]) == 60, "gasto de data futura aparece como agendado, fora do executado")
-        chk(num(R["Moradia"][1][0]) == 500 and "st-crit" in await pg.evaluate("document.querySelectorAll('.osmx tbody tr')[[...document.querySelectorAll('.osmx tbody tr')].findIndex(r => r.cells[0].innerText.trim() === 'Moradia')].cells[2].querySelector('b').className"), "semana do aluguel em vermelho na linha da Moradia")
-        chk(R["Mercado"][4][0] == "–" or R["Mercado"][5][0] == "–", "semana futura sem executado")
-        chk(M["on"] == 4, f"a semana aberta fica marcada no quadro (coluna {M['on']})")
-        nota = await pg.evaluate("document.querySelector('.osmx').closest('.pn').innerText")
-        chk("Só mensal, fora das semanas" in nota and "Família € 180,00 de € 150,00" in nota.replace("\n", " "), "linha à parte com a categoria só mensal no mês inteiro")
+        chk(M["head"][1:5] == ["02/11–08/11", "09/11–15/11", "16/11–22/11", "23/11–29/11"] and len(M["head"]) == 6, f"novembro tem 4 semanas: a semana é do mês da quinta-feira ({M['head']})")
+        chk([num(c[1]) for c in R["Mercado"][:4]] == [50, 50, 50, 50] and num(R["Mercado"][4][1]) == 200, "semanal: teto 200 ÷ 4 semanas = 50 em todas, e o mês soma 200")
+        chk(num(R["Restaurantes & cafés"][0][1]) == 25 and num(R["Compras"][0][1]) == 7.5, "cada categoria semanal com o próprio teto ÷ 4")
+        chk("Família" in R and num(R["Família"][0][1]) == 37.5, "categoria variável sem marca entra como semanal")
+        chk(R["Moradia"][0][3] == 4 and num(R["Moradia"][1][1]) == 500 and num(R["Moradia"][1][0]) == 500, "fixa (padrão) é mensal: sem colunas de semana, teto 500 contra o mês")
+        chk(R["Contas da casa"][1][2] and num(R["Contas da casa"][1][0]) == 60, "mensal: data futura como agendado, fora do executado")
+        # Mercado: 10/11 55,5 e 17/11 20; 31/10 e 01/11 são da semana de outubro; 30/11 e 01/12 são da semana de dezembro
+        chk([R["Mercado"][i][0] for i in range(3)] == ["€ 0,00", "€ 55,50", "€ 20,00"] and R["Mercado"][3][0] == "–", f"executado por semana, sem as datas de semanas de outro mês ({[c[0] for c in R['Mercado']]})")
+        chk(num(R["Total semanal"][4][0]) == 322.8 and num(R["Total semanal"][4][1]) == 480, f"total semanal do mês ({R['Total semanal'][4][:2]})")
+        chk(R["Total do mês"][0][3] == 4 and num(R["Total do mês"][1][1]) == 1080, f"total do mês = todos os tetos ({R['Total do mês'][1][1]})")
+        chk(M["on"] == 3, f"a semana aberta fica marcada no quadro (coluna {M['on']})")
         km = await pg.evaluate("[...document.querySelectorAll('.km')].map(k => k.innerText)")
         ex = next((k for k in km if k.upper().startswith("EXECUTADO NA SEMANA")), "")
-        chk("32,30" in ex and "45" in ex, f"cartão do executado da semana: 12,30 + 20,00 e o agendado ({ex.replace(chr(10), ' / ')})")
+        chk("32,30" in ex, f"cartão do executado da semana: 12,30 + 20,00 ({ex.replace(chr(10), ' / ')})")
+        W = await pg.evaluate(WK)
+        chk(W.get("Mercado") == ["€ 50,00", "€ 20,00", "+€ 30,00"] and W.get("Total", [""])[0] == "€ 120,00", f"tabela da semana: Planejado, Executado e Sobra ({W.get('Mercado')} · {W.get('Total')})")
+        chk("Moradia" not in W and "Contas da casa" not in W, "mensais fora da tabela da semana")
+        LS = await pg.evaluate(LST, 0)
+        chk(list(LS) == ["Mercado", "Restaurantes & cafés"] and LS["Mercado"][0] == "€ 20,00" and LS["Restaurantes & cafés"][0] == "€ 12,30", f"embaixo, os lançamentos por categoria com o subtotal do quadro ({ {k: v[0] for k, v in LS.items()} })")
+        chk(any("Cartão de crédito" in x and "20,00" in x for x in LS["Mercado"][1]), "cada lançamento com data, descrição, conta e valor")
+        LM = await pg.evaluate(LST, 1)
+        chk(LM.get("Moradia", [""])[0] == "€ 500,00" and "agendado" in LM.get("Contas da casa", ["", []])[0] and any("Gás (teste)" in x for x in LM["Contas da casa"][1]), f"lista das mensais do mês, com o agendado ({ {k: v[0] for k, v in LM.items()} })")
         await pg.click('.osmx button[data-sem="2026-11-09"]'); await pg.wait_for_timeout(300)
         chk((await pg.evaluate("document.querySelector('.osnav b').innerText")) == "Semana de 09/11 a 15/11", "clique na data da semana abre o detalhe dela")
-        W = await pg.evaluate(WK)
-        chk(W.get("Mercado") == ["€ 46,67", "€ 55,50", "−€ 8,83"], f"tabela da semana com Planejado, Executado e Sobra ({W.get('Mercado')})")
-        chk(W.get("Compras", ["", "", ""])[1] == "€ 30,00" and W.get("Total", ["", ""])[1] == "€ 85,50", f"Compras e total da semana ({W.get('Compras')} · {W.get('Total')})")
-        chk("Família" not in W, "categoria só mensal fora da tabela da semana")
-        chk("Luz (teste)" in await pg.evaluate("[...document.querySelectorAll('.osres')].at(-1).innerText"), "conta fixa paga aparece em Pago nesta semana")
-        # desmarcar a só mensal: volta para as semanas; marcar de novo: sai
+        LS = await pg.evaluate(LST, 0)
+        chk(LS.get("Família", [""])[0] == "€ 180,00" and LS.get("Mercado", [""])[0] == "€ 55,50" and "Moradia" not in LS, "semana 09–15: lista com Mercado, Compras e Família (semanal); sem receita, aporte e mensais")
         await pg.click('[data-osemm="Família"]'); await pg.wait_for_timeout(500)
-        chk(await pg.evaluate("[...document.querySelectorAll('.osmx tbody tr')].some(r => r.cells[0].innerText.trim() === 'Família')") and await pg.evaluate("!(S.cfg.osemMensais || []).includes('Família')"), "desmarcar devolve a categoria às semanas")
-        await pg.click('[data-osemm="Família"]'); await pg.wait_for_timeout(500)
-        chk(await pg.evaluate("(S.cfg.osemMensais || []).includes('Família') && ![...document.querySelectorAll('.osmx tbody tr')].some(r => r.cells[0].innerText.trim() === 'Família')"), "marcar de novo tira das semanas")
+        M2 = await pg.evaluate(MX)
+        chk(M2["rows"]["Família"][0][3] == 4 and await pg.evaluate("S.cfg.osemMensais.includes('Família') && S.cfg.osemMensais.includes('Moradia')"), "marcar Família como mensal: sai das semanas (e as fixas continuam mensais)")
+        chk("Família" not in await pg.evaluate(LST, 0), "mensal some da lista da semana")
+        await pg.click('[data-osemm="Moradia"]'); await pg.wait_for_timeout(500)
+        M3 = await pg.evaluate(MX)
+        chk(num(M3["rows"]["Moradia"][0][1]) == 125, "desmarcar Moradia: vira semanal, 500 ÷ 4 = 125")
+        await pg.click('[data-osemm="Moradia"]'); await pg.wait_for_timeout(400)
         await pg.click('[data-act="osemhoje"]'); await pg.wait_for_timeout(300)
         chk((await pg.evaluate("document.querySelector('.osnav b').innerText")) == "Semana de 16/11 a 22/11", "Esta semana volta para hoje")
+        for _ in range(2): await pg.click('[data-act="osemnext"]'); await pg.wait_for_timeout(200)
+        M4 = await pg.evaluate(MX)
+        chk(M4 and M4["head"][1] == "30/11–06/12" and len(M4["head"]) == 7, f"dezembro tem 5 semanas, começando em 30/11 ({M4 and M4['head']})")
         await pg.fill('[data-cfg="osemDesde"]', "2026-12"); await pg.dispatch_event('[data-cfg="osemDesde"]', "change"); await pg.wait_for_timeout(500)
-        chk("O plano começou em" in await pg.evaluate(TXT) and await pg.evaluate(MX) is None, "antes do mês de início não há comparação")
-        await pg.click('[data-act="osemnext"]'); await pg.click('[data-act="osemnext"]'); await pg.wait_for_timeout(300)
-        chk(await pg.evaluate(MX) is not None, "no mês de início o quadro volta")
+        await pg.click('[data-act="osemhoje"]'); await pg.wait_for_timeout(300)
+        chk("O plano começou em" in await pg.evaluate(TXT) and await pg.evaluate(MX) is None and await pg.evaluate("document.querySelectorAll('.oslanc').length") == 0, "antes do mês de início não há comparação")
         e2 = [e for e in errs if "Failed to load resource" not in e]; chk(not e2, f"sem erros {e2[:2]}")
         await pg.screenshot(path="lab51_semana.png", full_page=True); await b.close()
 
