@@ -31,12 +31,41 @@ function pTarefas(R) {
       ${list.length ? `<div class="tlist">${list.map(t => `<div class="trow${t.open ? "" : " done"}"><label class="ckl"><input type="checkbox" data-tdone="${t.id}"${t.status === "Concluída" ? " checked" : ""} aria-label="Concluir ${esc(t.tarefa)}"><span></span></label><button type="button" class="tmain" data-ent="tar|${t.id}"><b>${esc(t.tarefa)}</b><small>${[t.projeto, t.meta && "meta: " + t.meta, t.origem && t.origem !== "diário" ? "via " + t.origem : t.origem === "diário" ? "via diário" : ""].filter(Boolean).map(esc).join(" · ")}</small></button>${t.area ? areaTag(t.area) : ""}<span class="tprio p-${slug(t.prio || "")}">${esc(t.prio || "")}</span><span class="tdue">${t.prazo ? fmtD(t.prazo) : ""}</span>${pill(t.st, t.al)}<button type="button" class="vb" data-edit="tarefas" data-id="${t.id}" aria-label="Editar">${ic("edit")}</button></div>`).join("")}</div>` : `<div class="empty">Nenhuma tarefa com esses filtros.</div>`}`, { act: addBtn("tarefas", "Nova tarefa") })}`;
 }
 
+/* ---------------------------------------------------------------- Finanças: saldo das contas
+   O usuário informa o saldo de uma conta no fim de um dia (Ajustes › saldos = { conta: { v, d } }). Saldo atual = esse valor
+   + receitas − despesas − aportes lançados nessa conta depois desse dia, até hoje. Lançamento com data futura fica como previsto. */
+const sldMap = () => S.cfg.saldos && typeof S.cfg.saldos === "object" && !Array.isArray(S.cfg.saldos) ? S.cfg.saldos : {};
+function contaSaldo(conta) {
+  const a = sldMap()[conta]; if (!a || !/^\d{4}-\d{2}-\d{2}$/.test(a.d || "") || isNaN(+a.v)) return null;
+  const s = { conta, ini: +a.v, d: a.d, mov: 0, ag: 0, itens: [], prev: [] };
+  for (const l of S.lanc) { if (l.conta !== conta || !l.data || l.data <= a.d) continue; const v = (+l.valor || 0) * (l.tipo === "Receita" ? 1 : -1);
+    if (l.data > TODAY) { s.ag += v; s.prev.push(l); } else { s.mov += v; s.itens.push(l); } }
+  s.atual = s.ini + s.mov; return s;
+}
+function sldPanel() {
+  const rows = Object.keys(sldMap()).map(contaSaldo).filter(Boolean), sel = rows[0]?.conta || CONTAS[0];
+  const li = l => `<div class="osli"><span class="mono">${fmtD(l.data).slice(0, 5)}</span><span>${esc(l.desc || "(sem descrição)")}<small>${esc(l.cat || "")}</small></span><em>${l.tipo === "Receita" ? "+" : "−"}${eur(+l.valor || 0, 2)}</em>${l.data > TODAY ? pill("warn", "previsto") : "<i></i>"}</div>`;
+  const lista = rows.length ? `<div class="sldl">${rows.map(s => `<div class="sldr" data-sld="${esc(s.conta)}"><div class="sldh"><span><b>${esc(s.conta)}</b><small>${eur(s.ini, 2)} no fim de ${fmtDY(s.d)} · ${s.itens.length ? `${s.mov < 0 ? "−" : "+"}${eur(Math.abs(s.mov), 2)} em ${plural(s.itens.length, "lançamento", "lançamentos")} desde então` : "nada lançado desde então"}${s.prev.length ? ` · previsto ${eur(s.atual + s.ag, 2)}` : ""}</small></span><em class="sldv${s.atual < 0 ? " st-crit" : ""}">${eur(s.atual, 2)}</em><button type="button" class="vb" data-act="sldrm" data-conta="${esc(s.conta)}" aria-label="Tirar o saldo de ${esc(s.conta)}">${ic("x")}</button></div>${s.itens.length + s.prev.length ? `<details class="sldd"><summary>Lançamentos desde ${fmtD(s.d).slice(0, 5)}</summary>${[...s.itens, ...s.prev].sort((a, b) => a.data.localeCompare(b.data)).map(li).join("")}</details>` : ""}</div>`).join("")}</div>`
+    : `<div class="empty">Nenhum saldo informado ainda.</div>`;
+  const form = `<div class="form f3 sldf"><label>Conta<select id="sld_conta">${CONTAS.map(c => `<option${c === sel ? " selected" : ""}>${esc(c)}</option>`).join("")}</select></label><label>Saldo<input id="sld_v" type="text" inputmode="decimal" placeholder="0,00"></label><label>No fim do dia<input id="sld_d" type="date" value="${TODAY}"></label><button type="button" class="btn sm" data-act="sldset">Informar saldo</button></div>`;
+  return panel(`${ic("coins")}Saldo das contas`, `${lista}${form}<p class="hint">Informe o saldo que o banco ou o app mostra. Daí em diante ele muda sozinho com os lançamentos dessa conta: despesas e aportes tiram, receitas somam.</p>`);
+}
+function sldClick(t) {
+  const a = t.dataset.act;
+  if (a === "sldset") { const conta = $("#sld_conta")?.value, v = parseNum($("#sld_v")?.value), d = $("#sld_d")?.value || TODAY;
+    if (!conta || v == null || isNaN(v)) { toast("Informe o saldo da conta."); $("#sld_v")?.focus(); return true; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { toast("Data inválida."); return true; }
+    S.cfg.saldos = { ...sldMap(), [conta]: { v: Math.round(v * 100) / 100, d } }; touch("cfg", { label: "Saldo da conta" }); toast(`Saldo de ${conta}: ${eur(v, 2)} no fim de ${fmtDY(d)}`); return true; }
+  if (a === "sldrm" && t.dataset.conta) { const m = { ...sldMap() }; delete m[t.dataset.conta]; S.cfg.saldos = m; touch("cfg", { label: "Saldo da conta" }); return true; }
+  return false;
+}
+
 /* ---------------------------------------------------------------- Finanças: lançamentos e orçamento */
 function pLanc(R) {
   const F = R.fin, q = norm(LF.q), lm = R.lm.filter(l => (!LF.tipo || l.tipo === LF.tipo) && (!LF.cat || l.cat === LF.cat) && (!q || norm(l.desc + " " + l.cat).includes(q))).sort((a, b) => b.data.localeCompare(a.data));
   const cats = [...new Set(R.lm.map(l => l.cat))].sort();
   return `${kpiRow([kmini(acol("Finanças"), "Receitas", eur(F.rec), mlabel(R.mk)), kmini(GCOL["Estilo de vida"], "Despesas", eur(F.desp), R.orcTot ? `${pct(F.desp / R.orcTot)} do orçamento` : "orçamento não definido", R.orcTot ? (F.desp > R.orcTot ? "crit" : "good") : ""), kmini("var(--accent)", "Resultado", eur(F.res), `aportes ${eur(F.apo)} · caixa ${eur(F.res - F.apo)}`, F.res >= 0 ? "good" : "crit"), kmini(GCOL["Poupança"], "Taxa de poupança", pct(F.taxa), `meta ${pct(S.cfg.metaPoup)}`, F.taxa == null ? "" : F.taxa >= S.cfg.metaPoup ? "good" : "warn")])}
-    ${panel("Lançar rápido", quickBox("ql_in", "Ex.: 12,50 Almoço  ·  +2450 Salário  ·  >200 Reserva de emergência", "qlanc", "Valor e descrição. A categoria é sugerida pelo seu histórico e pelas regras. Use + para receita e > para aporte. A data é hoje."))}
+    <div class="g2c sldg">${panel("Lançar rápido", quickBox("ql_in", "Ex.: 12,50 Almoço  ·  +2450 Salário  ·  >200 Reserva de emergência", "qlanc", "Valor e descrição. A categoria é sugerida pelo seu histórico e pelas regras. Use + para receita, > para aporte e @ para a conta (ex.: 32 Ha Er @buoni). A data é hoje."))}${sldPanel()}</div>
     ${panel(`Lançamentos de ${mlabel(R.mk)} <small>${plural(lm.length, "lançamento", "lançamentos")}</small>`, `<div class="filters"><div class="dsearch">${ic("search")}<input id="lf_q" type="search" placeholder="Filtrar" value="${esc(LF.q)}" aria-label="Filtrar lançamentos"></div><div class="segs">${[["", "Todos"], ["Despesa", "Despesas"], ["Receita", "Receitas"], ["Aporte", "Aportes"]].map(([k, l]) => `<button type="button" class="seg" data-lft="${k}" aria-pressed="${LF.tipo === k}">${l}</button>`).join("")}</div><select id="lf_cat" aria-label="Categoria"><option value="">Todas as categorias</option>${cats.map(c => `<option${LF.cat === c ? " selected" : ""}>${esc(c)}</option>`).join("")}</select><a class="lnk" href="#integ">Importar extrato (CSV)</a></div>
       ${table("lanc", lm, [["Data", l => fmtD(l.data), "num"], ["Tipo", l => `<span class="tipo t-${slug(l.tipo)}">${esc(l.tipo)}</span>`], ["Categoria", l => l.tipo === "Despesa" ? `<span class="gtag" style="--c:${GCOL[CAT_DESP[l.cat] || "Estilo de vida"]}">${esc(l.cat)}</span>` : esc(l.cat)], ["Descrição", l => esc(l.desc) + (l.origem ? ` <span class="chip xs">${esc(l.origem)}</span>` : "")], ["Conta", l => esc(l.conta || ""), "opt"], ["Valor", l => `<span class="${l.tipo === "Receita" ? "st-good" : ""}">${eur(+l.valor, 2)}</span>`, "num"]], { empty: "Nenhum lançamento neste mês." })}`, { act: addBtn("lanc", "Novo lançamento") })}`;
 }
@@ -221,10 +250,13 @@ function pContatos(R) {
 
 
 /* ---------------------------------------------------------------- lançamento e tarefa rápidos */
+/* @conta no lançar rápido: nome exato, depois começo do nome, depois parte do nome (ex.: @buoni, @satispay, @bbva) */
+function contaDe(k) { const n = norm(k); if (!n) return null; return CONTAS.find(c => norm(c) === n) || CONTAS.find(c => norm(c).startsWith(n)) || CONTAS.find(c => norm(c).includes(n)) || null; }
 function quickLanc(v) {
   v = v.trim(); if (!v) return; let tipo = "Despesa"; if (v.startsWith("+")) { tipo = "Receita"; v = v.slice(1).trim(); } else if (v.startsWith(">")) { tipo = "Aporte"; v = v.slice(1).trim(); }
-  const r = moneyCmd(tipo, v, { date: TODAY, area: "", humor: null }); if (!r.ok) { toast(r.err); return; }
-  r.apply(); touch("lanc", { label: r.txt }); undoToast("Lançado: " + r.txt);
+  let conta = null; v = v.replace(/@(\S+)/g, (m, k) => { const c = !conta && contaDe(k); if (c) { conta = c; return ""; } return m; }).trim();
+  const r = moneyCmd(tipo, v, { date: TODAY, area: "", humor: null, conta }); if (!r.ok) { toast(r.err); return; }
+  r.apply(); touch("lanc", { label: r.txt }); undoToast("Lançado: " + r.txt + (conta ? " · " + conta : ""));
 }
 function quickTask(v) {
   v = v.trim(); if (!v) return; const r = CMD.tarefa.p(v, { date: TODAY, area: "", humor: null }); if (!r.ok) { toast(r.err); return; }

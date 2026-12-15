@@ -515,6 +515,7 @@ svg .ax.pl{font-size:10.5px;fill:var(--ink-2)}
 .osmx td:first-child,.osmx th:first-child{position:sticky;left:0;background:var(--surface);z-index:1;min-width:128px}.osmx tr.ossub td:first-child{background:var(--cell)}.osmx th .lnk{font:inherit;letter-spacing:inherit;text-transform:inherit;color:var(--accent);background:none;border:0;padding:0;cursor:pointer;white-space:nowrap}
 .oswk .osbt{height:5px;margin-top:5px;max-width:220px}
 .oslanc{margin-top:14px;padding-top:10px;border-top:1px dashed var(--line-2)}.oslanc>b{display:block;font-size:12px;letter-spacing:.04em;color:var(--ink-2);margin-bottom:4px}.pn>.oslanc:first-child{margin-top:0;padding-top:0;border-top:0}.osgl{padding:8px 0;border-bottom:1px solid var(--line)}.osgl:last-child{border-bottom:0}.osgh{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-bottom:3px}.osgh span{font-family:var(--f-mono);font-size:12.5px;font-weight:600}.osli{display:grid;grid-template-columns:80px minmax(0,1fr) auto auto;gap:2px 10px;align-items:baseline;font-size:12.5px;padding:3px 0}.osli span small{display:block;font-size:11px;color:var(--muted)}.osli>.mono{white-space:nowrap}.osli em{font-style:normal;font-family:var(--f-mono)}
+.sldl{display:grid;gap:2px;margin-bottom:12px}.sldr{padding:8px 0;border-bottom:1px solid var(--line)}.sldr:last-child{border-bottom:0}.sldh{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 10px;align-items:center}.sldh>span{min-width:0}.sldh b{display:block;overflow-wrap:anywhere}.sldh small{display:block;color:var(--muted);font-size:12px;line-height:1.35}.sldv{font-style:normal;font-family:var(--f-display);font-variant-numeric:tabular-nums;font-size:20px;font-weight:700;white-space:nowrap}.sldd summary{cursor:pointer;font-size:12px;color:var(--ink-2);margin-top:4px}.sldd .osli{font-size:12.5px}.sldf{align-items:end}.sldf .btn{align-self:end;height:36px}.pn .hint{font-size:12px;color:var(--muted);margin:10px 0 0;line-height:1.4}
 @media (max-width:600px){.osli{grid-template-columns:74px minmax(0,1fr) auto}.osli .pill{grid-column:2/-1;justify-self:start}}.osmx td.osmvz{text-align:center;color:var(--muted);background:repeating-linear-gradient(135deg,transparent 0 6px,color-mix(in srgb,var(--line) 45%,transparent) 6px 7px)}.osmx td.osmvz small{display:inline;font-family:var(--f-ui)}.osmx td:first-child small{font-family:var(--f-mono)}
 @media (max-width:600px){.oswk th,.oswk td{padding:7px 4px}.oswk .n{font-size:12px}.oswk td:first-child{font-size:12.5px}.osmx td:first-child,.osmx th:first-child{min-width:104px}}.osmen{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:10px 0 2px}
 @media (max-width:600px){.osc{grid-template-columns:64px minmax(0,1fr) auto}.osc .pill{grid-column:2/-1;justify-self:start}.osnav b{order:-1;flex-basis:100%}}
@@ -5080,7 +5081,7 @@ function moneyCmd(tipo, a, ctx) {
   if (!cat) { const c = cats.find(c => norm(rest).startsWith(norm(c))); if (c) { cat = c; desc = clean(rest.slice(c.length)); } }
   if (!cat) cat = autoCat(desc, tipo) || (tipo === "Receita" ? "Outras receitas" : tipo === "Aporte" ? cats[0] : "Outros");
   desc = desc || cat;
-  return { ok: true, txt: `${tipo} de ${eur(valor, 2)} · ${cat}${desc !== cat ? " · " + desc : ""}`, apply: () => { S.lanc.push({ id: uid(), data: ctx.date, tipo, cat, desc, valor, conta: tipo === "Despesa" ? "Cartão de débito" : "Conta corrente", origem: "diário" }); return ["lanc"]; } };
+  return { ok: true, txt: `${tipo} de ${eur(valor, 2)} · ${cat}${desc !== cat ? " · " + desc : ""}`, apply: () => { S.lanc.push({ id: uid(), data: ctx.date, tipo, cat, desc, valor, conta: ctx.conta || (tipo === "Despesa" ? "Cartão de débito" : "Conta corrente"), origem: "diário" }); return ["lanc"]; } };
 }
 const CMD = {
   gasto: { ex: "/gasto 12,50 Restaurantes & cafés: almoço", d: "Registra uma despesa no dia da entrada", p: (a, c) => moneyCmd("Despesa", a, c) },
@@ -5908,12 +5909,41 @@ function pTarefas(R) {
       ${list.length ? `<div class="tlist">${list.map(t => `<div class="trow${t.open ? "" : " done"}"><label class="ckl"><input type="checkbox" data-tdone="${t.id}"${t.status === "Concluída" ? " checked" : ""} aria-label="Concluir ${esc(t.tarefa)}"><span></span></label><button type="button" class="tmain" data-ent="tar|${t.id}"><b>${esc(t.tarefa)}</b><small>${[t.projeto, t.meta && "meta: " + t.meta, t.origem && t.origem !== "diário" ? "via " + t.origem : t.origem === "diário" ? "via diário" : ""].filter(Boolean).map(esc).join(" · ")}</small></button>${t.area ? areaTag(t.area) : ""}<span class="tprio p-${slug(t.prio || "")}">${esc(t.prio || "")}</span><span class="tdue">${t.prazo ? fmtD(t.prazo) : ""}</span>${pill(t.st, t.al)}<button type="button" class="vb" data-edit="tarefas" data-id="${t.id}" aria-label="Editar">${ic("edit")}</button></div>`).join("")}</div>` : `<div class="empty">Nenhuma tarefa com esses filtros.</div>`}`, { act: addBtn("tarefas", "Nova tarefa") })}`;
 }
 
+/* ---------------------------------------------------------------- Finanças: saldo das contas
+   O usuário informa o saldo de uma conta no fim de um dia (Ajustes › saldos = { conta: { v, d } }). Saldo atual = esse valor
+   + receitas − despesas − aportes lançados nessa conta depois desse dia, até hoje. Lançamento com data futura fica como previsto. */
+const sldMap = () => S.cfg.saldos && typeof S.cfg.saldos === "object" && !Array.isArray(S.cfg.saldos) ? S.cfg.saldos : {};
+function contaSaldo(conta) {
+  const a = sldMap()[conta]; if (!a || !/^\d{4}-\d{2}-\d{2}$/.test(a.d || "") || isNaN(+a.v)) return null;
+  const s = { conta, ini: +a.v, d: a.d, mov: 0, ag: 0, itens: [], prev: [] };
+  for (const l of S.lanc) { if (l.conta !== conta || !l.data || l.data <= a.d) continue; const v = (+l.valor || 0) * (l.tipo === "Receita" ? 1 : -1);
+    if (l.data > TODAY) { s.ag += v; s.prev.push(l); } else { s.mov += v; s.itens.push(l); } }
+  s.atual = s.ini + s.mov; return s;
+}
+function sldPanel() {
+  const rows = Object.keys(sldMap()).map(contaSaldo).filter(Boolean), sel = rows[0]?.conta || CONTAS[0];
+  const li = l => `<div class="osli"><span class="mono">${fmtD(l.data).slice(0, 5)}</span><span>${esc(l.desc || "(sem descrição)")}<small>${esc(l.cat || "")}</small></span><em>${l.tipo === "Receita" ? "+" : "−"}${eur(+l.valor || 0, 2)}</em>${l.data > TODAY ? pill("warn", "previsto") : "<i></i>"}</div>`;
+  const lista = rows.length ? `<div class="sldl">${rows.map(s => `<div class="sldr" data-sld="${esc(s.conta)}"><div class="sldh"><span><b>${esc(s.conta)}</b><small>${eur(s.ini, 2)} no fim de ${fmtDY(s.d)} · ${s.itens.length ? `${s.mov < 0 ? "−" : "+"}${eur(Math.abs(s.mov), 2)} em ${plural(s.itens.length, "lançamento", "lançamentos")} desde então` : "nada lançado desde então"}${s.prev.length ? ` · previsto ${eur(s.atual + s.ag, 2)}` : ""}</small></span><em class="sldv${s.atual < 0 ? " st-crit" : ""}">${eur(s.atual, 2)}</em><button type="button" class="vb" data-act="sldrm" data-conta="${esc(s.conta)}" aria-label="Tirar o saldo de ${esc(s.conta)}">${ic("x")}</button></div>${s.itens.length + s.prev.length ? `<details class="sldd"><summary>Lançamentos desde ${fmtD(s.d).slice(0, 5)}</summary>${[...s.itens, ...s.prev].sort((a, b) => a.data.localeCompare(b.data)).map(li).join("")}</details>` : ""}</div>`).join("")}</div>`
+    : `<div class="empty">Nenhum saldo informado ainda.</div>`;
+  const form = `<div class="form f3 sldf"><label>Conta<select id="sld_conta">${CONTAS.map(c => `<option${c === sel ? " selected" : ""}>${esc(c)}</option>`).join("")}</select></label><label>Saldo<input id="sld_v" type="text" inputmode="decimal" placeholder="0,00"></label><label>No fim do dia<input id="sld_d" type="date" value="${TODAY}"></label><button type="button" class="btn sm" data-act="sldset">Informar saldo</button></div>`;
+  return panel(`${ic("coins")}Saldo das contas`, `${lista}${form}<p class="hint">Informe o saldo que o banco ou o app mostra. Daí em diante ele muda sozinho com os lançamentos dessa conta: despesas e aportes tiram, receitas somam.</p>`);
+}
+function sldClick(t) {
+  const a = t.dataset.act;
+  if (a === "sldset") { const conta = $("#sld_conta")?.value, v = parseNum($("#sld_v")?.value), d = $("#sld_d")?.value || TODAY;
+    if (!conta || v == null || isNaN(v)) { toast("Informe o saldo da conta."); $("#sld_v")?.focus(); return true; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { toast("Data inválida."); return true; }
+    S.cfg.saldos = { ...sldMap(), [conta]: { v: Math.round(v * 100) / 100, d } }; touch("cfg", { label: "Saldo da conta" }); toast(`Saldo de ${conta}: ${eur(v, 2)} no fim de ${fmtDY(d)}`); return true; }
+  if (a === "sldrm" && t.dataset.conta) { const m = { ...sldMap() }; delete m[t.dataset.conta]; S.cfg.saldos = m; touch("cfg", { label: "Saldo da conta" }); return true; }
+  return false;
+}
+
 /* ---------------------------------------------------------------- Finanças: lançamentos e orçamento */
 function pLanc(R) {
   const F = R.fin, q = norm(LF.q), lm = R.lm.filter(l => (!LF.tipo || l.tipo === LF.tipo) && (!LF.cat || l.cat === LF.cat) && (!q || norm(l.desc + " " + l.cat).includes(q))).sort((a, b) => b.data.localeCompare(a.data));
   const cats = [...new Set(R.lm.map(l => l.cat))].sort();
   return `${kpiRow([kmini(acol("Finanças"), "Receitas", eur(F.rec), mlabel(R.mk)), kmini(GCOL["Estilo de vida"], "Despesas", eur(F.desp), R.orcTot ? `${pct(F.desp / R.orcTot)} do orçamento` : "orçamento não definido", R.orcTot ? (F.desp > R.orcTot ? "crit" : "good") : ""), kmini("var(--accent)", "Resultado", eur(F.res), `aportes ${eur(F.apo)} · caixa ${eur(F.res - F.apo)}`, F.res >= 0 ? "good" : "crit"), kmini(GCOL["Poupança"], "Taxa de poupança", pct(F.taxa), `meta ${pct(S.cfg.metaPoup)}`, F.taxa == null ? "" : F.taxa >= S.cfg.metaPoup ? "good" : "warn")])}
-    ${panel("Lançar rápido", quickBox("ql_in", "Ex.: 12,50 Almoço  ·  +2450 Salário  ·  >200 Reserva de emergência", "qlanc", "Valor e descrição. A categoria é sugerida pelo seu histórico e pelas regras. Use + para receita e > para aporte. A data é hoje."))}
+    <div class="g2c sldg">${panel("Lançar rápido", quickBox("ql_in", "Ex.: 12,50 Almoço  ·  +2450 Salário  ·  >200 Reserva de emergência", "qlanc", "Valor e descrição. A categoria é sugerida pelo seu histórico e pelas regras. Use + para receita, > para aporte e @ para a conta (ex.: 32 Ha Er @buoni). A data é hoje."))}${sldPanel()}</div>
     ${panel(`Lançamentos de ${mlabel(R.mk)} <small>${plural(lm.length, "lançamento", "lançamentos")}</small>`, `<div class="filters"><div class="dsearch">${ic("search")}<input id="lf_q" type="search" placeholder="Filtrar" value="${esc(LF.q)}" aria-label="Filtrar lançamentos"></div><div class="segs">${[["", "Todos"], ["Despesa", "Despesas"], ["Receita", "Receitas"], ["Aporte", "Aportes"]].map(([k, l]) => `<button type="button" class="seg" data-lft="${k}" aria-pressed="${LF.tipo === k}">${l}</button>`).join("")}</div><select id="lf_cat" aria-label="Categoria"><option value="">Todas as categorias</option>${cats.map(c => `<option${LF.cat === c ? " selected" : ""}>${esc(c)}</option>`).join("")}</select><a class="lnk" href="#integ">Importar extrato (CSV)</a></div>
       ${table("lanc", lm, [["Data", l => fmtD(l.data), "num"], ["Tipo", l => `<span class="tipo t-${slug(l.tipo)}">${esc(l.tipo)}</span>`], ["Categoria", l => l.tipo === "Despesa" ? `<span class="gtag" style="--c:${GCOL[CAT_DESP[l.cat] || "Estilo de vida"]}">${esc(l.cat)}</span>` : esc(l.cat)], ["Descrição", l => esc(l.desc) + (l.origem ? ` <span class="chip xs">${esc(l.origem)}</span>` : "")], ["Conta", l => esc(l.conta || ""), "opt"], ["Valor", l => `<span class="${l.tipo === "Receita" ? "st-good" : ""}">${eur(+l.valor, 2)}</span>`, "num"]], { empty: "Nenhum lançamento neste mês." })}`, { act: addBtn("lanc", "Novo lançamento") })}`;
 }
@@ -6098,10 +6128,13 @@ function pContatos(R) {
 
 
 /* ---------------------------------------------------------------- lançamento e tarefa rápidos */
+/* @conta no lançar rápido: nome exato, depois começo do nome, depois parte do nome (ex.: @buoni, @satispay, @bbva) */
+function contaDe(k) { const n = norm(k); if (!n) return null; return CONTAS.find(c => norm(c) === n) || CONTAS.find(c => norm(c).startsWith(n)) || CONTAS.find(c => norm(c).includes(n)) || null; }
 function quickLanc(v) {
   v = v.trim(); if (!v) return; let tipo = "Despesa"; if (v.startsWith("+")) { tipo = "Receita"; v = v.slice(1).trim(); } else if (v.startsWith(">")) { tipo = "Aporte"; v = v.slice(1).trim(); }
-  const r = moneyCmd(tipo, v, { date: TODAY, area: "", humor: null }); if (!r.ok) { toast(r.err); return; }
-  r.apply(); touch("lanc", { label: r.txt }); undoToast("Lançado: " + r.txt);
+  let conta = null; v = v.replace(/@(\S+)/g, (m, k) => { const c = !conta && contaDe(k); if (c) { conta = c; return ""; } return m; }).trim();
+  const r = moneyCmd(tipo, v, { date: TODAY, area: "", humor: null, conta }); if (!r.ok) { toast(r.err); return; }
+  r.apply(); touch("lanc", { label: r.txt }); undoToast("Lançado: " + r.txt + (conta ? " · " + conta : ""));
 }
 function quickTask(v) {
   v = v.trim(); if (!v) return; const r = CMD.tarefa.p(v, { date: TODAY, area: "", humor: null }); if (!r.ok) { toast(r.err); return; }
@@ -21535,7 +21568,7 @@ document.addEventListener("click", e => {
   if (t.tagName === "A" && t.getAttribute("href")?.startsWith("#") && !t.dataset.act) { NAVOPEN = false; DRAWER = null; return; }
   if (t.closest("#pal")) { if (t.dataset.pal != null) palRun(+t.dataset.pal); return; }
   if (t.dataset.aci != null) { acPick(+t.dataset.aci); return; }
-  if (lemClick(t) || hxClick(t) || arqClick(t) || pomoClick(t) || avalClick(t) || sdClick(t) || nuClick(t) || trClick(t) || cfClick(t) || ckClick(t) || guClick(t) || coClick(t) || secClick(t) || csClick(t) || filClick(t) || psiClick(t) || rtcClick(t) || rtClick(t) || lsClick(t) || insClick(t) || pd3Click(t) || pdClick(t) || gcClick(t) || hjClick(t) || casaClick(t) || futClick(t) || idiClick(t) || cr2Click(t) || capClick(t) || jmClick(t) || jdClick(t) || bmClick(t) || jClick(t) || crClick(t) || crClick2(t) || lzClick(t) || pjClick(t) || privClick(t) || expClick(t) || radarClick(t) || weekClick(t) || osemClick(t) || chapClick(t) || semClick(t) || duoClick(t) || integ2Click(t) || sjClick(t) || diaryClick(t) || mentorClick(t) || reportClick(t) || dataClick(t) || integClick(t) || settingsClick(t)) return;
+  if (sldClick(t) || lemClick(t) || hxClick(t) || arqClick(t) || pomoClick(t) || avalClick(t) || sdClick(t) || nuClick(t) || trClick(t) || cfClick(t) || ckClick(t) || guClick(t) || coClick(t) || secClick(t) || csClick(t) || filClick(t) || psiClick(t) || rtcClick(t) || rtClick(t) || lsClick(t) || insClick(t) || pd3Click(t) || pdClick(t) || gcClick(t) || hjClick(t) || casaClick(t) || futClick(t) || idiClick(t) || cr2Click(t) || capClick(t) || jmClick(t) || jdClick(t) || bmClick(t) || jClick(t) || crClick(t) || crClick2(t) || lzClick(t) || pjClick(t) || privClick(t) || expClick(t) || radarClick(t) || weekClick(t) || osemClick(t) || chapClick(t) || semClick(t) || duoClick(t) || integ2Click(t) || sjClick(t) || diaryClick(t) || mentorClick(t) || reportClick(t) || dataClick(t) || integClick(t) || settingsClick(t)) return;
   const ds = t.dataset, a = ds.act;
   if (a === "menu") { NAVOPEN = !NAVOPEN; document.body.classList.toggle("navopen", NAVOPEN); return; }
   if (a === "pal") { NAVOPEN = false; document.body.classList.remove("navopen"); openPalette(); return; }

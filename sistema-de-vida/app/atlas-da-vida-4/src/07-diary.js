@@ -76,7 +76,7 @@ function moneyCmd(tipo, a, ctx) {
   if (!cat) { const c = cats.find(c => norm(rest).startsWith(norm(c))); if (c) { cat = c; desc = clean(rest.slice(c.length)); } }
   if (!cat) cat = autoCat(desc, tipo) || (tipo === "Receita" ? "Outras receitas" : tipo === "Aporte" ? cats[0] : "Outros");
   desc = desc || cat;
-  return { ok: true, txt: `${tipo} de ${eur(valor, 2)} · ${cat}${desc !== cat ? " · " + desc : ""}`, apply: () => { S.lanc.push({ id: uid(), data: ctx.date, tipo, cat, desc, valor, conta: tipo === "Despesa" ? "Cartão de débito" : "Conta corrente", origem: "diário" }); return ["lanc"]; } };
+  return { ok: true, txt: `${tipo} de ${eur(valor, 2)} · ${cat}${desc !== cat ? " · " + desc : ""}`, apply: () => { S.lanc.push({ id: uid(), data: ctx.date, tipo, cat, desc, valor, conta: ctx.conta || (tipo === "Despesa" ? "Cartão de débito" : "Conta corrente"), origem: "diário" }); return ["lanc"]; } };
 }
 const CMD = {
   gasto: { ex: "/gasto 12,50 Restaurantes & cafés: almoço", d: "Registra uma despesa no dia da entrada", p: (a, c) => moneyCmd("Despesa", a, c) },
