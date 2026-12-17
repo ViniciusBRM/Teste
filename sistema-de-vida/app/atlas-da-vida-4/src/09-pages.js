@@ -60,11 +60,35 @@ function sldClick(t) {
   return false;
 }
 
+/* ---------------------------------------------------------------- Finanças: gastos por conta até hoje, na semana e no mês
+   Só despesas (receitas e aportes fora). Semana = segunda desta semana até hoje (pode começar no mês anterior); mês = dia 1
+   até hoje; data futura do mês fica como agendado. "Até" = data do último lançamento da conta (qualquer tipo), até hoje. */
+function contaGastos() {
+  const ws = weekStart(TODAY), m0 = mkey(TODAY) + "-01", by = {};
+  for (const l of S.lanc) { if (!l.data) continue; const c = l.conta || "(sem conta)", o = by[c] ||= { conta: c, sem: 0, mes: 0, ag: 0, nAg: 0, ult: "", itens: [] }, v = +l.valor || 0;
+    if (l.data <= TODAY && l.data > o.ult) o.ult = l.data;
+    if (l.tipo !== "Despesa") continue;
+    if (l.data > TODAY) { if (mkey(l.data) === mkey(TODAY)) { o.ag += v; o.nAg++; } continue; }
+    const noMes = l.data >= m0, naSem = l.data >= ws; if (noMes) o.mes += v; if (naSem) o.sem += v; if (noMes || naSem) o.itens.push(l); }
+  return Object.values(by).filter(o => o.itens.length || o.nAg).sort((a, b) => b.mes - a.mes || b.sem - a.sem || a.conta.localeCompare(b.conta));
+}
+function gpcPanel() {
+  const rows = contaGastos(), ws = weekStart(TODAY), m0 = mkey(TODAY) + "-01", ult = rows.reduce((m, o) => o.ult > m ? o.ult : m, ""), d5 = s => fmtD(s).slice(0, 5);
+  const tit = `${ic("coins")}Gastos por conta até hoje <small>${ult ? `dados até ${d5(ult)}` : ""}</small>`;
+  if (!rows.length) return panel(tit, `<div class="empty">Nenhuma despesa nesta semana nem neste mês.</div>`);
+  const T = rows.reduce((t, o) => ({ sem: t.sem + o.sem, mes: t.mes + o.mes, ag: t.ag + o.ag }), { sem: 0, mes: 0, ag: 0 });
+  const tab = `<div class="hscroll"><table class="ostb gct"><thead><tr><th>Conta</th><th class="n">Semana<small>${d5(ws)} → hoje</small></th><th class="n">Mês<small>${d5(m0)} → hoje</small></th></tr></thead><tbody>${rows.map(o => `<tr data-gc="${esc(o.conta)}"><td><b>${esc(o.conta)}</b><small>${o.ult ? `lançado até ${d5(o.ult)}` : ""}${o.nAg ? ` · + ${eur(o.ag, 2)} agendado` : ""}</small></td><td class="n">${eur(o.sem, 2)}</td><td class="n">${eur(o.mes, 2)}</td></tr>`).join("")}<tr class="ostot"><td>Total${T.ag > 0.005 ? `<small>+ ${eur(T.ag, 2)} agendado no mês</small>` : ""}</td><td class="n">${eur(T.sem, 2)}</td><td class="n">${eur(T.mes, 2)}</td></tr></tbody></table></div>`;
+  const li = l => `<div class="osli"><span class="mono">${esc(DOWS[parse(l.data).getDay()])} ${d5(l.data)}</span><span>${esc(l.desc || "(sem descrição)")}<small>${esc(l.cat || "")}${l.data >= ws ? " · semana" : ""}${l.data < m0 ? " · mês anterior" : ""}</small></span><em>${eur(+l.valor || 0, 2)}</em><i></i></div>`;
+  const lst = `<details class="gcd"><summary>Lançamentos que entram nas somas</summary>${rows.filter(o => o.itens.length).map(o => `<div class="osgl"><div class="osgh"><b>${esc(o.conta)}</b><span>semana ${eur(o.sem, 2)} · mês ${eur(o.mes, 2)}</span></div>${o.itens.slice().sort((a, b) => b.data.localeCompare(a.data) || (+b.valor || 0) - (+a.valor || 0)).map(li).join("")}</div>`).join("")}</details>`;
+  return panel(tit, `${tab}${lst}<p class="hint">Só despesas, com data até hoje. Semana de segunda a hoje; mês do dia 1 a hoje. Muda sozinho a cada lançamento.</p>`);
+}
+
 /* ---------------------------------------------------------------- Finanças: lançamentos e orçamento */
 function pLanc(R) {
   const F = R.fin, q = norm(LF.q), lm = R.lm.filter(l => (!LF.tipo || l.tipo === LF.tipo) && (!LF.cat || l.cat === LF.cat) && (!q || norm(l.desc + " " + l.cat).includes(q))).sort((a, b) => b.data.localeCompare(a.data));
   const cats = [...new Set(R.lm.map(l => l.cat))].sort();
   return `${kpiRow([kmini(acol("Finanças"), "Receitas", eur(F.rec), mlabel(R.mk)), kmini(GCOL["Estilo de vida"], "Despesas", eur(F.desp), R.orcTot ? `${pct(F.desp / R.orcTot)} do orçamento` : "orçamento não definido", R.orcTot ? (F.desp > R.orcTot ? "crit" : "good") : ""), kmini("var(--accent)", "Resultado", eur(F.res), `aportes ${eur(F.apo)} · caixa ${eur(F.res - F.apo)}`, F.res >= 0 ? "good" : "crit"), kmini(GCOL["Poupança"], "Taxa de poupança", pct(F.taxa), `meta ${pct(S.cfg.metaPoup)}`, F.taxa == null ? "" : F.taxa >= S.cfg.metaPoup ? "good" : "warn")])}
+    ${gpcPanel()}
     <div class="g2c sldg">${panel("Lançar rápido", quickBox("ql_in", "Ex.: 12,50 Almoço  ·  +2450 Salário  ·  >200 Reserva de emergência", "qlanc", "Valor e descrição. A categoria é sugerida pelo seu histórico e pelas regras. Use + para receita, > para aporte e @ para a conta (ex.: 32 Ha Er @buoni). A data é hoje."))}${sldPanel()}</div>
     ${panel(`Lançamentos de ${mlabel(R.mk)} <small>${plural(lm.length, "lançamento", "lançamentos")}</small>`, `<div class="filters"><div class="dsearch">${ic("search")}<input id="lf_q" type="search" placeholder="Filtrar" value="${esc(LF.q)}" aria-label="Filtrar lançamentos"></div><div class="segs">${[["", "Todos"], ["Despesa", "Despesas"], ["Receita", "Receitas"], ["Aporte", "Aportes"]].map(([k, l]) => `<button type="button" class="seg" data-lft="${k}" aria-pressed="${LF.tipo === k}">${l}</button>`).join("")}</div><select id="lf_cat" aria-label="Categoria"><option value="">Todas as categorias</option>${cats.map(c => `<option${LF.cat === c ? " selected" : ""}>${esc(c)}</option>`).join("")}</select><a class="lnk" href="#integ">Importar extrato (CSV)</a></div>
       ${table("lanc", lm, [["Data", l => fmtD(l.data), "num"], ["Tipo", l => `<span class="tipo t-${slug(l.tipo)}">${esc(l.tipo)}</span>`], ["Categoria", l => l.tipo === "Despesa" ? `<span class="gtag" style="--c:${GCOL[CAT_DESP[l.cat] || "Estilo de vida"]}">${esc(l.cat)}</span>` : esc(l.cat)], ["Descrição", l => esc(l.desc) + (l.origem ? ` <span class="chip xs">${esc(l.origem)}</span>` : "")], ["Conta", l => esc(l.conta || ""), "opt"], ["Valor", l => `<span class="${l.tipo === "Receita" ? "st-good" : ""}">${eur(+l.valor, 2)}</span>`, "num"]], { empty: "Nenhum lançamento neste mês." })}`, { act: addBtn("lanc", "Novo lançamento") })}`;
@@ -169,6 +193,7 @@ function pFinSemana() {
         kmini("var(--warn)", `Mensais de ${mabbr(mk).toLowerCase()}`, eur(EM.real, 2), `de ${eur(tmP, 2)}${EM.ag > 0.005 ? ` · + ${eur(EM.ag)} agendado` : ""}`, EM.real > tmP + 0.005 ? "crit" : "")] : []),
       kmini("var(--good)", "Poupança da semana", W.poupSem == null ? "–" : eur(W.poupSem, 2), W.poupSem == null ? "preencha o salário abaixo" : `${eur(P.poup, 2)} no mês ÷ ${W.n} semanas · ${pct(P.taxa, 1)}`, P.poup != null && P.poup < 0 ? "crit" : ""),
       kmini("var(--a-pro)", "Buoni pasto (Satispay)", eur(W.buoni, 2), `${plural(W.uteis, "dia útil", "dias úteis")} × ${eur(osemNum(S.cfg.buonoDia) || 0, 2)}`)])}
+    ${gpcPanel()}
     ${panel(`${ic("gauge")}Planejado × executado por categoria · ${mlabel(mk)}`, cmp ? osemMatriz(mk, W.ini) : `<div class="empty">O plano começou em ${mlabel(osemDesde())}: antes disso não há planejado para comparar. Mude o mês em Planejamento, mais abaixo.</div>`)}
     <div class="g2c">
       ${panel(`${ic("coins")}Semana de ${fmtD(W.ini)} a ${fmtD(W.fim)} <small>categorias semanais</small>`, `${rows.length ? tabSem : `<div class="empty">Defina os tetos em Orçamento & patrimônio.</div>`}${cmp ? `<div class="oslanc"><b>Lançamentos que entraram nesta semana</b>${osemLista(E.cat, fut ? "A semana ainda não começou." : "Nenhuma despesa semanal lançada nesta semana.")}</div>` : ""}`)}
